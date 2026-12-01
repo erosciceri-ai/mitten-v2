@@ -51,7 +51,7 @@ jobs:
 
       - name: Upload browser failure diagnostics
         if: failure() && steps.browser.outcome == 'failure'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-failure-diagnostics-${{ github.sha }}
           path: apps/web/test-results/**/browser-diagnostics.json
@@ -65,7 +65,7 @@ jobs:
         run: python -B -m pytest firmware/esp32/tests -q -p no:cacheprovider
 
       - name: Upload verified application builds
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mitten-build-${{ github.sha }}
           if-no-files-found: error
