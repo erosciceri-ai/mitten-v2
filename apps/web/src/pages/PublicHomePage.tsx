@@ -376,6 +376,9 @@ export function PublicHomePage() {
           <BrandMark />
           <p>MITTEN V2.1 · Prototipo funcional educativo.</p>
           <div className="public-footer__links">
+            <a href="https://github.com/erosciceri-ai/mitten-v2" target="_blank" rel="noreferrer">
+              GitHub
+            </a>
             <Link to="/privacidad">Privacidad</Link>
             <Link to={appPath}>{isAuthenticated ? 'Ir al panel' : 'Acceder a la aplicación'}</Link>
           </div>

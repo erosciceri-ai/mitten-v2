@@ -2,11 +2,15 @@
 
 Guante electrónico wearable que traduce gestos de mano a audio hablado.
 
+[![CI](https://github.com/erosciceri-ai/mitten-v2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/erosciceri-ai/mitten-v2/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Live Demo](https://img.shields.io/badge/Demo-mitten--v2.pages.dev-2ea44f)](https://mitten-v2.pages.dev/)
+
+**Demo en vivo (sin hardware requerido):** https://mitten-v2.pages.dev/
 
 Una vez configurado y sincronizado, MITTEN puede reconocer gestos y reproducir el audio asociado sin depender de la PC, el navegador, el frontend ni el backend.
 
-La aplicación web se comunica con el ESP32 mediante **Web Serial API** (USB) o mediante el transporte opcional **Wi-Fi relay (`wss://`)** a través de la API backend usando el protocolo MITTEN V2.
+La aplicación web se comunica con el ESP32 mediante el transporte por defecto **Wi-Fi relay (`wss://`)** a través de la API backend, o mediante conexión directa por **Web Serial API** (USB) usando el protocolo MITTEN V2.
 
 - 5 sensores flex para medir la flexión de los dedos
 - MPU6050 para orientación y movimiento de la mano
