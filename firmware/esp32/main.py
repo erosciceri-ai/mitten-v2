@@ -126,7 +126,7 @@ async def _run(transport, sensors, player, board=None):
         # modules so mbedTLS gets contiguous C heap before GC expands.
         if hasattr(gc, "mem_free"):
             started = ticks_ms()
-            while ticks_diff(ticks_ms(), started) < 15000:
+            while ticks_diff(ticks_ms(), started) < 30000:
                 if getattr(relay, "state", None) in ("ONLINE", "UNPAIRED") or getattr(wifi, "state", None) == "PROVISIONING":
                     break
                 await _yield_ms(100)
