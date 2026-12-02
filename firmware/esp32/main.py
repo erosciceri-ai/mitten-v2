@@ -135,20 +135,27 @@ async def _run(transport, sensors, player, board=None, init_hardware=None):
         wifi = WifiManager(ap_password=ap_password)
         asyncio.create_task(wifi.run())
     if init_hardware is not None:
-        # On ESP32 MicroPython, hold a few sockets (~4 KB of IDF heap) while loading
-        # hardware and protocol modules so the dynamic GC split leaves contiguous IDF heap
-        # free for lwIP TX buffers while still giving Python ~21 KB of GC headroom.
-        guards = []
+        # On ESP32 MicroPython, temporarily reserve a contiguous 12 KB block of ESP-IDF
+        # heap via a short-lived FreeRTOS thread stack while initializing peripherals and
+        # importing protocol/capture modules. This keeps ~12 KB contiguous IDF heap free
+        # for lwIP TX buffers and TLS reconnects while giving Python ~22 KB of GC headroom.
+        guard_done = None
         if TRANSPORT_MODE == "relay" and hasattr(gc, "mem_free"):
-            import socket
-            for _ in range(9):
-                try:
-                    guards.append(socket.socket())
-                except Exception:
-                    break
+            try:
+                import _thread
+                import time
+                guard_done = [False]
+                def _hold_idf():
+                    while not guard_done[0]:
+                        time.sleep_ms(20)
+                _thread.stack_size(12288)
+                _thread.start_new_thread(_hold_idf, ())
+                await _yield_ms(50)
+            except Exception:
+                guard_done = None
         try:
             _, sensors, player = init_hardware()
-            if guards:
+            if guard_done is not None:
                 import error.handler
                 import protocol.commands
                 import protocol.envelopes
@@ -156,12 +163,14 @@ async def _run(transport, sensors, player, board=None, init_hardware=None):
                 import capture
                 gc.collect()
         finally:
-            for sock in guards:
+            if guard_done is not None:
+                guard_done[0] = True
+                await _yield_ms(120)
                 try:
-                    sock.close()
+                    import _thread
+                    _thread.stack_size(0)
                 except Exception:
                     pass
-            guards = []
     gc.collect()
     try:
         await main_loop(transport, sensor_manager=sensors, audio_player=player)
