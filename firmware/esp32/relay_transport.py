@@ -69,8 +69,8 @@ def _mask(data, key):
     return bytes(out)
 
 
-def encode_frame(opcode, payload):
-    """Trama cliente->servidor (siempre enmascarada, RFC 6455)."""
+def _encode_frame_buf(opcode, payload):
+    """Trama cliente->servidor en bytearray (evita copia extra en MicroPython)."""
     n = len(payload)
     if n < 126:
         head_len = 2
@@ -93,7 +93,12 @@ def encode_frame(opcode, payload):
     for i in range(n):
         r = i & 3
         buf[off + i] = payload[i] ^ (k0 if r == 0 else (k1 if r == 1 else (k2 if r == 2 else k3)))
-    return bytes(buf)
+    return buf
+
+
+def encode_frame(opcode, payload):
+    """Trama cliente->servidor (siempre enmascarada, RFC 6455)."""
+    return bytes(_encode_frame_buf(opcode, payload))
 
 
 async def read_frame(reader):
@@ -136,7 +141,7 @@ async def _write_all(writer, data):
             else:
                 raise
         if n is None or n == 0:
-            if ticks_diff(ticks_ms(), last_progress) > 5000:
+            if ticks_diff(ticks_ms(), last_progress) > 12000:
                 raise OSError("write timeout")
             await asyncio.sleep_ms(5)
         else:
@@ -169,7 +174,13 @@ async def read_message(reader, writer):
             return opcode, b"".join(parts)
 
 
+_TLS_CACHE = {}
+
+
 def _tls_context(ca_path):
+    cached = _TLS_CACHE.get(ca_path)
+    if cached is not None:
+        return cached
     import ssl
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     if file_exists(ca_path):
@@ -179,6 +190,7 @@ def _tls_context(ca_path):
         context.load_verify_locations(cadata=cadata)
     else:
         context.verify_mode = ssl.CERT_NONE
+    _TLS_CACHE[ca_path] = context
     return context
 
 
@@ -186,16 +198,40 @@ async def _open(host, port, context):
     if context is None:
         return await asyncio.open_connection(host, port)
     if hasattr(gc, "mem_free"):
-        # Complete TCP + TLS handshake before registering SSLSocket in uasyncio's
-        # IOQueue; avoids EIO in wait_io_event on MicroPython ESP32 when other tasks run.
+        # Non-blocking TCP connect + deferred TLS handshake (driven by _write_all)
+        # so neither wrap_socket() nor uasyncio.open_connection() can hang or throw EIO.
+        import select
         import socket
+        from utils.time import ticks_ms, ticks_diff
         ai = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)[0]
         sock = socket.socket(ai[0], ai[1], ai[2])
         try:
-            sock.settimeout(CONNECT_TIMEOUT_S)
-            sock.connect(ai[-1])
-            sock = context.wrap_socket(sock, server_hostname=host)
             sock.setblocking(False)
+            try:
+                sock.connect(ai[-1])
+            except OSError as err:
+                if not err.args or err.args[0] not in (115, 119):
+                    raise
+            poller = select.poll()
+            poller.register(sock, select.POLLOUT)
+            started = ticks_ms()
+            timeout_ms = CONNECT_TIMEOUT_S * 1000
+            try:
+                while True:
+                    events = poller.poll(0)
+                    if events:
+                        if events[0][1] & (select.POLLERR | select.POLLHUP):
+                            raise OSError("TCP connect failed")
+                        break
+                    if ticks_diff(ticks_ms(), started) > timeout_ms:
+                        raise OSError("TCP connect timeout")
+                    await asyncio.sleep_ms(20)
+            finally:
+                try:
+                    poller.unregister(sock)
+                except Exception:
+                    pass
+            sock = context.wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False)
         except BaseException:
             try:
                 sock.close()
@@ -211,6 +247,7 @@ async def _open(host, port, context):
 
 async def ws_open(url, ca_path=CA_PATH):
     secure, host, port, path = parse_url(url)
+    gc.collect()
     context = _tls_context(ca_path) if secure else None
     gc.collect()
     reader, writer = await asyncio.wait_for(_open(host, port, context), CONNECT_TIMEOUT_S)
@@ -273,11 +310,19 @@ class RelayTransport:
     def write(self, data):
         # Nunca lanza: sin conexión el mensaje se descarta y el guante sigue funcionando.
         if self.state == ONLINE:
-            for line in bytes(data).split(b"\n"):
+            raw = data if isinstance(data, (bytes, bytearray)) else bytes(data)
+            if raw.endswith(b"\n") and raw.find(b"\n") == len(raw) - 1:
+                line = raw[:-1]
                 if line:
                     if len(self._outbox) >= OUTBOX_MAX:
                         self._outbox.pop(0)
                     self._outbox.append(line)
+            else:
+                for line in bytes(raw).split(b"\n"):
+                    if line:
+                        if len(self._outbox) >= OUTBOX_MAX:
+                            self._outbox.pop(0)
+                        self._outbox.append(line)
         return len(data)
 
     # ---- vinculación --------------------------------------------------------
@@ -339,6 +384,7 @@ class RelayTransport:
                 self._was_online = False
                 attempt = 0
             self.state = IDLE
+            gc.collect()
             await _sleep(self.backoff_s[min(attempt, len(self.backoff_s) - 1)])
             attempt += 1
 
@@ -420,9 +466,9 @@ class RelayTransport:
             while True:
                 if self._outbox:
                     line = self._outbox.pop(0)
-                    if len(line) > 512 or (hasattr(gc, "mem_free") and gc.mem_free() < 16384):
+                    if hasattr(gc, "mem_free") and len(line) > 256:
                         gc.collect()
-                    frame = encode_frame(1, line)
+                    frame = _encode_frame_buf(1, line) if hasattr(gc, "mem_free") else encode_frame(1, line)
                     del line
                     await _write_all(writer, frame)
                     del frame

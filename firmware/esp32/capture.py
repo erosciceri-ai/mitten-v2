@@ -1,7 +1,9 @@
 """Gesture capture state machine (PREPARING → RECORDING → PROCESSING)."""
 
+import gc
 import time
 from utils.time import time_ms, ticks_diff
+_COMPACT_SAMPLES = hasattr(gc, "mem_free")
 
 
 class CaptureState:
@@ -101,7 +103,7 @@ class CaptureManager:
             return False
         
         self._recording_finished = time_ms()
-        self.samples.append(sample[:])  # Copy
+        self.samples.append(tuple(sample) if _COMPACT_SAMPLES else sample[:])  # Copy
         
         if len(self.samples) >= self.config.sample_count:
             self.state = CaptureState.PROCESSING

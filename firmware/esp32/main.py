@@ -59,7 +59,7 @@ async def main_loop(transport, max_iterations=None, sleep_ms=1, sensor_manager=N
 
     parser = NdjsonParser()
     def emit(envelope):
-        if hasattr(gc, "mem_free") and gc.mem_free() < 16384:
+        if hasattr(gc, "mem_free"):
             gc.collect()
         transport.write(serialize_envelope(envelope))
     dispatcher = FirmwareDispatcher(emit=emit, sensor_manager=sensor_manager, audio_player=audio_player)
@@ -111,7 +111,7 @@ async def main_loop(transport, max_iterations=None, sleep_ms=1, sensor_manager=N
 TRANSPORT_MODE = "relay"
 
 
-async def _run(transport, sensors, player, board=None):
+async def _run(transport, sensors, player, board=None, init_hardware=None):
     """Wi-Fi corre como tarea aparte; sin red el guante sigue reconociendo y reproduciendo."""
     from wifi_manager import WifiManager, CONNECTED, resolve_ap_password
     ap_password = resolve_ap_password(board)
@@ -122,8 +122,8 @@ async def _run(transport, sensors, player, board=None):
         wifi = WifiManager(ap_password=ap_password, on_form=relay.handle_form)
         asyncio.create_task(wifi.run())
         asyncio.create_task(relay.run())
-        # On MicroPython ESP32, let Wi-Fi + TLS complete before importing protocol
-        # modules so mbedTLS gets contiguous C heap before GC expands.
+        # On MicroPython ESP32, let Wi-Fi + TLS complete before importing hardware
+        # and protocol modules so mbedTLS gets contiguous C heap before GC expands.
         if hasattr(gc, "mem_free"):
             started = ticks_ms()
             while ticks_diff(ticks_ms(), started) < 30000:
@@ -134,14 +134,58 @@ async def _run(transport, sensors, player, board=None):
     else:
         wifi = WifiManager(ap_password=ap_password)
         asyncio.create_task(wifi.run())
+    if init_hardware is not None:
+        # On ESP32 MicroPython, hold a few sockets (~4 KB of IDF heap) while loading
+        # hardware and protocol modules so the dynamic GC split leaves contiguous IDF heap
+        # free for lwIP TX buffers while still giving Python ~21 KB of GC headroom.
+        guards = []
+        if TRANSPORT_MODE == "relay" and hasattr(gc, "mem_free"):
+            import socket
+            for _ in range(9):
+                try:
+                    guards.append(socket.socket())
+                except Exception:
+                    break
+        try:
+            _, sensors, player = init_hardware()
+            if guards:
+                import error.handler
+                import protocol.commands
+                import protocol.envelopes
+                import protocol.framing
+                import capture
+                gc.collect()
+        finally:
+            for sock in guards:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+            guards = []
     gc.collect()
-    await main_loop(transport, sensor_manager=sensors, audio_player=player)
+    try:
+        await main_loop(transport, sensor_manager=sensors, audio_player=player)
+    finally:
+        if init_hardware is not None and player is not None:
+            try:
+                player.deinitialize()
+            except Exception:
+                pass
 
 
 def main():
     import os
-    from hardware import create_hardware
     from hardware_config import BOARD
+    if TRANSPORT_MODE == "relay" and hasattr(gc, "mem_free"):
+        gc.collect()
+        if hasattr(gc, "threshold"):
+            gc.threshold(4096)
+        def _init_hw():
+            from hardware import create_hardware
+            return create_hardware(BOARD)
+        asyncio.run(_run(None, None, None, board=BOARD, init_hardware=_init_hw))
+        return
+    from hardware import create_hardware
     transport, sensors, player = create_hardware(BOARD)
     gc.collect()
     if hasattr(gc, "threshold"):
