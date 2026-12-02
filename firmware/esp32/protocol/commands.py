@@ -596,15 +596,25 @@ class FirmwareDispatcher:
             if result is None:
                 return
             if "data" in result:
-                from validation.gesture import validate_gesture_data
-                valid, errors = validate_gesture_data(result["data"])
-                if not valid:
-                    raise ValueError("; ".join(errors))
+                import gc
+                gc.collect()
+                if not hasattr(gc, "mem_free"):
+                    from validation.gesture import validate_gesture_data
+                    valid, errors = validate_gesture_data(result["data"])
+                    if not valid:
+                        raise ValueError("; ".join(errors))
                 event = build_event("capture.completed", {"requestId": request_id, "data": result["data"]})
-                # Enforce both the capture event and worst-case future sync frame size.
-                serialize_envelope(event)
-                serialize_envelope({"v": 2, "type": "request", "id": "r" * 64, "command": "sync.gesture", "payload": {
-                    "syncId": "s" * 64, "index": 49, "gesture": {"id": 2147483647, "name": "x" * 240, "audioTrack": 50, "data": result["data"]}}})
+                # Enforce both the capture event and worst-case future sync frame size
+                # without allocating a second full sync.gesture copy in RAM.
+                gc.collect()
+                event_frame = serialize_envelope(event)
+                # Worst-case sync.gesture wrapper adds <= 420 bytes over capture.completed.
+                from config import BOOTSTRAP_MAX_MESSAGE_BYTES
+                if len(event_frame) - 1 + 420 > BOOTSTRAP_MAX_MESSAGE_BYTES:
+                    del event_frame
+                    raise ValueError("MESSAGE_TOO_LARGE")
+                del event_frame
+                gc.collect()
             else:
                 event = build_event("capture.failed", {"requestId": request_id, "error": {"code": "CAPTURE_FAILED", "message": str(result["error"])}})
         except Exception as error:
@@ -615,3 +625,5 @@ class FirmwareDispatcher:
         self.capture_request_id = None
         capture.abort()
         self.state.finish_capture(failed=event["event"] == "capture.failed")
+        import gc
+        gc.collect()

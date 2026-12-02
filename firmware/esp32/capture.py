@@ -68,6 +68,7 @@ class CaptureManager:
         self.config = None
         self.samples = []
         self.error = None
+        self._completed_data = None
 
     def update(self):
         """Update state machine (call periodically)."""

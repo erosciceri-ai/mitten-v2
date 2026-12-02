@@ -63,22 +63,37 @@ def parse_url(url):
 
 
 def _mask(data, key):
-    return bytes(b ^ key[i & 3] for i, b in enumerate(data))
+    out = bytearray(data)
+    for i in range(len(out)):
+        out[i] ^= key[i & 3]
+    return bytes(out)
 
 
 def encode_frame(opcode, payload):
     """Trama cliente->servidor (siempre enmascarada, RFC 6455)."""
     n = len(payload)
-    head = bytearray([0x80 | opcode])
     if n < 126:
-        head.append(0x80 | n)
+        head_len = 2
     elif n < 65536:
-        head.append(0x80 | 126)
-        head.extend(n.to_bytes(2, "big"))
+        head_len = 4
     else:
         raise ValueError("payload demasiado grande")
+    buf = bytearray(head_len + 4 + n)
+    buf[0] = 0x80 | opcode
+    if n < 126:
+        buf[1] = 0x80 | n
+    else:
+        buf[1] = 0x80 | 126
+        buf[2] = (n >> 8) & 0xFF
+        buf[3] = n & 0xFF
     key = os.urandom(4)
-    return bytes(head) + key + _mask(payload, key)
+    buf[head_len:head_len + 4] = key
+    off = head_len + 4
+    k0, k1, k2, k3 = key[0], key[1], key[2], key[3]
+    for i in range(n):
+        r = i & 3
+        buf[off + i] = payload[i] ^ (k0 if r == 0 else (k1 if r == 1 else (k2 if r == 2 else k3)))
+    return bytes(buf)
 
 
 async def read_frame(reader):
@@ -97,14 +112,45 @@ async def read_frame(reader):
     return fin, opcode, data
 
 
+async def _write_all(writer, data):
+    """Envía todos los bytes sin registrar POLLOUT en el SSLSocket ya polleado en POLLIN."""
+    sock = getattr(writer, "s", None)
+    if sock is None or not hasattr(gc, "mem_free"):
+        writer.write(data)
+        await writer.drain()
+        return
+    from utils.time import ticks_ms, ticks_diff
+    mv = memoryview(data)
+    sent = 0
+    total = len(data)
+    last_progress = ticks_ms()
+    while sent < total:
+        end = sent + 512
+        if end > total:
+            end = total
+        try:
+            n = sock.write(mv[sent:end])
+        except OSError as err:
+            if err.args and err.args[0] in (11, -26880, -26752):
+                n = None
+            else:
+                raise
+        if n is None or n == 0:
+            if ticks_diff(ticks_ms(), last_progress) > 5000:
+                raise OSError("write timeout")
+            await asyncio.sleep_ms(5)
+        else:
+            sent += n
+            last_progress = ticks_ms()
+
+
 async def read_message(reader, writer):
     """Devuelve (opcode, bytes) de un mensaje completo; atiende ping y close."""
     parts, opcode, size = [], None, 0
     while True:
         fin, op, data = await read_frame(reader)
         if op == 9:
-            writer.write(encode_frame(10, data))
-            await writer.drain()
+            await _write_all(writer, encode_frame(10, data))
             continue
         if op == 10:
             continue
@@ -172,10 +218,9 @@ async def ws_open(url, ca_path=CA_PATH):
         key = binascii.b2a_base64(os.urandom(16)).strip().decode()
         default = 443 if secure else 80
         hostname = host if port == default else "%s:%d" % (host, port)
-        writer.write(("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
-                      "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
-                      "Sec-WebSocket-Version: 13\r\n\r\n" % (path, hostname, key)).encode())
-        await writer.drain()
+        await _write_all(writer, ("GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\n"
+                                  "Connection: Upgrade\r\nSec-WebSocket-Key: %s\r\n"
+                                  "Sec-WebSocket-Version: 13\r\n\r\n" % (path, hostname, key)).encode())
         status = await asyncio.wait_for(reader.readline(), CONNECT_TIMEOUT_S)
         if b" 101 " not in status:
             raise OSError("handshake rechazado: " + status.decode("utf-8", "ignore").strip())
@@ -319,8 +364,7 @@ class RelayTransport:
             pairing = bool(self._store.get("pairCode"))
             first = {"type": "pair", "code": self._store["pairCode"]} if pairing else \
                     {"type": "auth", "deviceToken": self._store["deviceToken"]}
-            writer.write(encode_frame(1, json.dumps(first).encode()))
-            await writer.drain()
+            await _write_all(writer, encode_frame(1, json.dumps(first).encode()))
             while True:
                 opcode, data = await asyncio.wait_for(read_message(reader, writer), READ_TIMEOUT_S)
                 if opcode != 1:
@@ -372,12 +416,20 @@ class RelayTransport:
         return message if isinstance(message, dict) and message.get("type") == "relay" else {}
 
     async def _sender(self, writer):
-        while True:
-            if self._outbox:
-                line = self._outbox.pop(0)
-                if hasattr(gc, "mem_free") and gc.mem_free() < 16384:
-                    gc.collect()
-                writer.write(encode_frame(1, line))
-                await writer.drain()
-            else:
-                await asyncio.sleep(0.005)
+        try:
+            while True:
+                if self._outbox:
+                    line = self._outbox.pop(0)
+                    if len(line) > 512 or (hasattr(gc, "mem_free") and gc.mem_free() < 16384):
+                        gc.collect()
+                    frame = encode_frame(1, line)
+                    del line
+                    await _write_all(writer, frame)
+                    del frame
+                else:
+                    await asyncio.sleep(0.005)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            self.last_error = "sender: " + repr(error)
+            self._kick()
