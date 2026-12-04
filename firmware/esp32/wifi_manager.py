@@ -226,6 +226,12 @@ class WifiManager:
     async def _try_connect(self):
         sta = network.WLAN(network.STA_IF)
         sta.active(True)
+        pm_none = getattr(sta, "PM_NONE", None)
+        if pm_none is not None:
+            try:
+                sta.config(pm=pm_none)
+            except Exception:
+                pass
         sta.connect(self.creds["ssid"], self.creds["password"])
         wrong = getattr(network, "STAT_WRONG_PASSWORD", None)
         started = ticks_ms()

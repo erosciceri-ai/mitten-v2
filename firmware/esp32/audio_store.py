@@ -21,7 +21,7 @@ TRACKS = 50
 
 class AudioStoreError(Exception):
     def __init__(self, code, message, details=None):
-        Exception.__init__(self, message)
+        super().__init__(message)
         self.code = code
         self.message = message
         self.details = details

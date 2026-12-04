@@ -1,6 +1,9 @@
 """Protocol V2 request dispatcher for the hardware-independent firmware core."""
 
 import binascii
+import gc
+
+_COMPACT_MPY = hasattr(gc, "mem_free")
 
 from config import (
     BOOTSTRAP_MAX_MESSAGE_BYTES,
@@ -43,6 +46,7 @@ from utils.time import ticks_ms, ticks_diff
 
 TRACKS = 50
 CHUNK_MAX_BYTES = 3072
+_AUDIO_ADVERTISED_CHUNK = 256 if _COMPACT_MPY else CHUNK_MAX_BYTES
 MIN_TRACK_BYTES = 45
 MAX_TRACK_BYTES = 524288
 UPLOAD_TIMEOUT_MS = 30000
@@ -56,7 +60,7 @@ _PROFILE_FILES = ("gestures.json", "gestures.json.bak", "gestures.json.tmp", "ge
 class FirmwareDispatcher:
     """Owns protocol session state and dispatches one request at a time."""
 
-    def __init__(self, emit=None, sensor_manager=None, audio_player=None, audio_store=None):
+    def __init__(self, emit=None, sensor_manager=None, audio_player=None, audio_store=None, preloaded_profile=None):
         self._emit_callback = emit
         self._handling_request = False
         self._events = []
@@ -77,12 +81,12 @@ class FirmwareDispatcher:
         # Lazy-loaded services to preserve RAM while idle over Wi-Fi/TLS.
         self._sync_manager = None
         self._capture_manager = None
-        self._loaded_profile = None
+        self._loaded_profile = preloaded_profile
 
         self.recognizer = GestureRecognizer()
         self.audio_player = audio_player
         self.audio_store = audio_store
-        if self.audio_store is None and audio_player is not None and hasattr(audio_player, "remount"):
+        if not _COMPACT_MPY and self.audio_store is None and audio_player is not None and hasattr(audio_player, "remount"):
             from audio_store import AudioStore
             self.audio_store = AudioStore(remount=audio_player.remount, is_playing=audio_player.is_playing)
             self.audio_store.recover()
@@ -92,12 +96,21 @@ class FirmwareDispatcher:
         self._load_startup_profile()
 
     def _load_startup_profile(self):
-        if not any(file_exists(path) for path in _PROFILE_FILES):
+        if self._loaded_profile is not None:
+            profile = self._loaded_profile
+        elif not any(file_exists(path) for path in _PROFILE_FILES):
             self.recognizer.load_profile([])
             self._last_recognized_id = None
             return
-        from profile.loader import load_active_profile
-        profile = load_active_profile()
+        elif _COMPACT_MPY:
+            import sys
+            from compact_sync import load_compact_profile
+            profile = load_compact_profile()
+            sys.modules.pop("compact_sync", None)
+            gc.collect()
+        else:
+            from profile.loader import load_active_profile
+            profile = load_active_profile()
         self._loaded_profile = profile
         self.recognizer.load_profile(profile["gestures"] if profile else [])
         self._last_recognized_id = None
@@ -111,11 +124,18 @@ class FirmwareDispatcher:
     @property
     def sync_manager(self):
         if self._sync_manager is None:
-            from sync.transaction import SyncTransactionManager
-            manager = SyncTransactionManager(
-                state_machine=self.state,
-                emit_callback=self._emit,
-            )
+            if _COMPACT_MPY:
+                from compact_sync import CompactSyncManager
+                manager = CompactSyncManager(
+                    state_machine=self.state,
+                    emit_callback=self._emit,
+                )
+            else:
+                from sync.transaction import SyncTransactionManager
+                manager = SyncTransactionManager(
+                    state_machine=self.state,
+                    emit_callback=self._emit,
+                )
             if self._loaded_profile is not None and manager.profile_manager.current is None:
                 manager.profile_manager.set_profile(self._loaded_profile)
             self._sync_manager = manager
@@ -322,7 +342,25 @@ class FirmwareDispatcher:
             error=self.current_error,
         )
 
+    def _release_sync_ram(self):
+        if _COMPACT_MPY:
+            self._sync_manager = None
+            import sys
+            sys.modules.pop("compact_sync", None)
+            gc.collect()
+            if self.audio_player is not None and hasattr(self.audio_player, "resume"):
+                self.audio_player.resume()
+
     def _handle_sync_begin(self, request_id, payload):
+        if _COMPACT_MPY:
+            self._capture_manager = None
+            if not self._audio_active and self.audio_store is not None:
+                self.audio_store = None
+                import sys
+                sys.modules.pop("audio_store", None)
+            if self.audio_player is not None and hasattr(self.audio_player, "suspend"):
+                self.audio_player.suspend()
+            gc.collect()
         result = self.sync_manager.begin(
             sync_id=payload.get("syncId"),
             profile_id=payload.get("profileId"),
@@ -331,6 +369,7 @@ class FirmwareDispatcher:
         )
 
         if not result.get("ok"):
+            self._release_sync_ram()
             return build_error_response(
                 request_id,
                 result["error"]["code"],
@@ -340,6 +379,8 @@ class FirmwareDispatcher:
         return build_success_response(request_id, result)
 
     def _handle_sync_gesture(self, request_id, payload):
+        if _COMPACT_MPY:
+            gc.collect()
         result = self.sync_manager.gesture(
             sync_id=payload.get("syncId"),
             index=payload.get("index"),
@@ -347,6 +388,8 @@ class FirmwareDispatcher:
         )
 
         if not result.get("ok"):
+            if self.state.current != STATE_SYNCING:
+                self._release_sync_ram()
             return build_error_response(
                 request_id,
                 result["error"]["code"],
@@ -356,9 +399,13 @@ class FirmwareDispatcher:
         return build_success_response(request_id, result)
 
     def _handle_sync_commit(self, request_id, payload):
+        if _COMPACT_MPY:
+            gc.collect()
         result = self.sync_manager.commit(sync_id=payload.get("syncId"))
 
         if not result.get("ok"):
+            if self.state.current != STATE_SYNCING:
+                self._release_sync_ram()
             return build_error_response(
                 request_id,
                 result["error"]["code"],
@@ -368,11 +415,16 @@ class FirmwareDispatcher:
         # Update active_profile
         self.active_profile = result.get("activeProfile")
         self._load_recognition_profile()
+        if _COMPACT_MPY:
+            self._loaded_profile = self._sync_manager.profile_manager.current
+            self._release_sync_ram()
 
         return build_success_response(request_id, result)
 
     def _handle_sync_abort(self, request_id, payload):
         result = self.sync_manager.abort(sync_id=payload.get("syncId"))
+        if self.state.current != STATE_SYNCING:
+            self._release_sync_ram()
 
         if not result.get("ok"):
             return build_error_response(
@@ -448,8 +500,6 @@ class FirmwareDispatcher:
         if command == "audio.chunk":
             if not self._is_int(payload.get("offset"), 0, MAX_TRACK_BYTES):
                 errors.append("offset must be a non-negative integer")
-            if self._decode_chunk(payload.get("data")) is None:
-                errors.append("data must be canonical base64 of 1 to %d bytes" % CHUNK_MAX_BYTES)
         return errors
 
     @staticmethod
@@ -458,7 +508,7 @@ class FirmwareDispatcher:
             return None
         try:
             raw = binascii.a2b_base64(data)
-            if binascii.b2a_base64(raw).strip() != data.encode():
+            if not _COMPACT_MPY and binascii.b2a_base64(raw).strip() != data.encode():
                 return None
         except Exception:
             return None
@@ -466,6 +516,12 @@ class FirmwareDispatcher:
 
     def _handle_audio(self, request_id, command, payload):
         store = self.audio_store
+        if store is None and _COMPACT_MPY and self.audio_player is not None and hasattr(self.audio_player, "remount"):
+            gc.collect()
+            from audio_store import AudioStore
+            self.audio_store = AudioStore(remount=self.audio_player.remount, is_playing=self.audio_player.is_playing)
+            self.audio_store.recover()
+            store = self.audio_store
         if store is None:
             return build_error_response(
                 request_id, ERR_UNKNOWN_COMMAND, "Audio upload is not available on this device", {"command": command}
@@ -482,6 +538,11 @@ class FirmwareDispatcher:
             return build_error_response(request_id, ERR_AUDIO_NO_UPLOAD, "There is no active audio upload")
 
         errors = self._audio_payload_errors(command, payload)
+        decoded = None
+        if command == "audio.chunk":
+            decoded = self._decode_chunk(payload.get("data"))
+            if decoded is None:
+                errors.append("data must be canonical base64 of 1 to %d bytes" % CHUNK_MAX_BYTES)
         if errors:
             return build_error_response(request_id, ERR_INVALID_PAYLOAD, "Invalid %s payload" % command, {"errors": errors})
 
@@ -495,10 +556,13 @@ class FirmwareDispatcher:
                 self._audio_active = True
                 response = build_success_response(request_id, {
                     "audioTrack": track, "offset": 0,
-                    "chunkMaxBytes": CHUNK_MAX_BYTES, "idleTimeoutMs": UPLOAD_TIMEOUT_MS,
+                    "chunkMaxBytes": _AUDIO_ADVERTISED_CHUNK, "idleTimeoutMs": UPLOAD_TIMEOUT_MS,
                 })
             elif command == "audio.chunk":
-                offset = store.chunk(track, payload["offset"], self._decode_chunk(payload["data"]))
+                offset = store.chunk(track, payload["offset"], decoded)
+                decoded = None
+                if _COMPACT_MPY:
+                    gc.collect()
                 response = build_success_response(request_id, {"audioTrack": track, "offset": offset})
             elif command == "audio.commit":
                 result = store.commit(track)
@@ -513,6 +577,11 @@ class FirmwareDispatcher:
         except AudioStoreError as error:
             response = build_error_response(request_id, error.code, error.message, error.details)
         self._audio_settle(cause)
+        if _COMPACT_MPY and not self._audio_active:
+            self.audio_store = None
+            import sys
+            sys.modules.pop("audio_store", None)
+            gc.collect()
         return response
 
     def _audio_settle(self, cause):
@@ -553,9 +622,13 @@ class FirmwareDispatcher:
             self._audio_settle("audio.failed")
         if self._sync_manager is not None and self.state.current == STATE_SYNCING:
             self._sync_manager.check_timeout(now)
+            if _COMPACT_MPY and self.state.current != STATE_SYNCING:
+                self._release_sync_ram()
         if self.state.current == STATE_CAPTURING and self.capture_request_id:
             self._update_capture(now)
         elif self.state.current == STATE_IDLE and self.sensor_manager is not None:
+            if self.audio_player is not None and hasattr(self.audio_player, "is_playing") and self.audio_player.is_playing():
+                return
             if self._last_recognition is None or ticks_diff(now, self._last_recognition) >= 100:
                 self._last_recognition = now
                 try:
@@ -596,15 +669,25 @@ class FirmwareDispatcher:
             if result is None:
                 return
             if "data" in result:
-                from validation.gesture import validate_gesture_data
-                valid, errors = validate_gesture_data(result["data"])
-                if not valid:
-                    raise ValueError("; ".join(errors))
+                import gc
+                gc.collect()
+                if not hasattr(gc, "mem_free"):
+                    from validation.gesture import validate_gesture_data
+                    valid, errors = validate_gesture_data(result["data"])
+                    if not valid:
+                        raise ValueError("; ".join(errors))
                 event = build_event("capture.completed", {"requestId": request_id, "data": result["data"]})
-                # Enforce both the capture event and worst-case future sync frame size.
-                serialize_envelope(event)
-                serialize_envelope({"v": 2, "type": "request", "id": "r" * 64, "command": "sync.gesture", "payload": {
-                    "syncId": "s" * 64, "index": 49, "gesture": {"id": 2147483647, "name": "x" * 240, "audioTrack": 50, "data": result["data"]}}})
+                # Enforce both the capture event and worst-case future sync frame size
+                # without allocating a second full sync.gesture copy in RAM.
+                gc.collect()
+                event_frame = serialize_envelope(event)
+                # Worst-case sync.gesture wrapper adds <= 420 bytes over capture.completed.
+                from config import BOOTSTRAP_MAX_MESSAGE_BYTES
+                if len(event_frame) - 1 + 420 > BOOTSTRAP_MAX_MESSAGE_BYTES:
+                    del event_frame
+                    raise ValueError("MESSAGE_TOO_LARGE")
+                del event_frame
+                gc.collect()
             else:
                 event = build_event("capture.failed", {"requestId": request_id, "error": {"code": "CAPTURE_FAILED", "message": str(result["error"])}})
         except Exception as error:
@@ -615,3 +698,5 @@ class FirmwareDispatcher:
         self.capture_request_id = None
         capture.abort()
         self.state.finish_capture(failed=event["event"] == "capture.failed")
+        import gc
+        gc.collect()

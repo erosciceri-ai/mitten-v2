@@ -163,8 +163,10 @@ def serialize_envelope(envelope):
     except TypeError:
         # MicroPython ujson emits compact JSON and may not accept kwargs.
         text = json.dumps(envelope)
-    frame = text.encode("utf-8") + b"\n"
+    raw = text.encode("utf-8")
+    del text
     from config import BOOTSTRAP_MAX_MESSAGE_BYTES
-    if len(frame) - 1 > BOOTSTRAP_MAX_MESSAGE_BYTES:
+    if len(raw) > BOOTSTRAP_MAX_MESSAGE_BYTES:
+        del raw
         raise ValueError("MESSAGE_TOO_LARGE")
-    return frame
+    return raw + b"\n"

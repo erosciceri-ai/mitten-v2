@@ -1,7 +1,7 @@
 """Recoverable profile promotion; no dependency on overwrite-rename semantics."""
 import os
 from storage.files import read_json_file, write_json_file, safe_remove, file_exists, sync_filesystem
-from validation.gesture import validate_gesture, validate_gesture_data
+from staging.validator import validate_gesture, validate_gesture_data
 from protocol.envelopes import is_valid_request_id
 
 

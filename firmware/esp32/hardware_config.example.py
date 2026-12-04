@@ -13,6 +13,7 @@ BOARD = {
     'mpu_offsets': None,  # [mpuX offset, mpuY offset], degrees
     'protocol_uart': {'id': None, 'tx': None, 'rx': None},
     'sd_sck': 18, 'sd_miso': 19, 'sd_mosi': 23, 'sd_cs': 13,
+    # 'sd_driver': 'spi',  # usar driver SPI puro si machine.SDCard rechaza CMD8 (ej. SanDisk Ultra 16 GB)
     'amp_sd_pin': 14, 'i2s_lrc': 25, 'i2s_bclk': 26, 'i2s_din': 27,
     # Opcionales para modo Wi-Fi / relay (mantienen defaults si se omiten):
     # 'ap_password': 'cambiar-clave-wifi-8-63',  # 8 a 63 bytes UTF-8; reemplaza 'mitten1234'

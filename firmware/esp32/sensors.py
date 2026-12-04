@@ -94,6 +94,8 @@ class MPU6050:
         i2c.writeto_mem(self.address, 0x6B, b'\x00')
         i2c.writeto_mem(self.address, 0x1B, b'\x00')  # +/-250 deg/s
         i2c.writeto_mem(self.address, 0x1C, b'\x00')  # +/-2g
+        if hasattr(time, "sleep_ms"):
+            sleep_ms(50)
         self.is_initialized = True
         return True
 
