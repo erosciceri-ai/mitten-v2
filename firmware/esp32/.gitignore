@@ -1,0 +1,4 @@
+.pio/
+.vscode/
+data/
+include/hardware_config.local.h

@@ -1,0 +1,9 @@
+{
+  "name": "mitten_core",
+  "version": "2.0.0",
+  "description": "Hardware-independent MITTEN Protocol V2 core",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "src"
+  }
+}

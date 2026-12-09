@@ -108,6 +108,15 @@ describe('RelayTransport', () => {
     await connecting;
     second.socket.drop(4000);
     expect(second.errors).toEqual(['Otra sesión tomó el control del guante.']);
+
+    const third = setup();
+    connecting = third.transport.connect();
+    third.socket.open();
+    third.socket.push({ type: 'relay', event: 'ready', device: true });
+    await connecting;
+    third.socket.push({ type: 'relay', event: 'device_online' });
+    expect(third.errors).toEqual(['El guante se reinició; volvé a conectar para retomar la sesión.']);
+    expect(third.transport.getState()).toBe('error');
   });
 
   it('reporta líneas inválidas sin lanzar y rechaza mensajes demasiado grandes al enviar', async () => {

@@ -103,6 +103,7 @@ export class RelayTransport implements DeviceTransport {
         return;
       case 'device_online':
         if (!settled) settle();
+        else if (this.state === 'open') this.lost(new Error('El guante se reinició; volvé a conectar para retomar la sesión.'));
         return;
       case 'device_offline':
         if (settled && this.state === 'open') this.lost(new Error('El guante se desconectó del servidor.'));
