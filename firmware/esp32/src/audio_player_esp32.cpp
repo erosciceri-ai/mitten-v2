@@ -48,18 +48,32 @@ bool AudioPlayerEsp32::begin() {
 }
 
 bool AudioPlayerEsp32::requestTrack(int track) {
-  if (!i2sInstalled_ || !fs_ || !fs_->isMounted() || active_) return false;
+  if (!i2sInstalled_ || !fs_ || !fs_->isMounted() || active_) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+    Serial.printf("[AUDIO] requestTrack(%d) -> FAIL (i2s=%d mounted=%d active=%d)\n",
+                  track, (int)i2sInstalled_, (int)(fs_ && fs_->isMounted()), (int)active_);
+#endif
+    return false;
+  }
   if (track < 1 || track > mitten::AUDIO_TRACKS) return false;
 
   std::string path = mitten::AudioStore::finalPath(track);
   mitten::IAudioFileReader* reader = fs_->openRead(path.c_str());
-  if (!reader) return false;
+  if (!reader) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+    Serial.printf("[AUDIO] requestTrack(%d) -> FAIL (open_failed %s)\n", track, path.c_str());
+#endif
+    return false;
+  }
 
   uint32_t dataBytes = 0;
   uint32_t dataOffset = 0;
   std::string wavErr;
   bool ok = mitten::validateWavStream(reader, dataBytes, dataOffset, wavErr);
   if (!ok) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+    Serial.printf("[AUDIO] requestTrack(%d) -> FAIL (wav_invalid: %s)\n", track, wavErr.c_str());
+#endif
     fs_->closeRead(reader);
     return false;
   }
@@ -70,16 +84,24 @@ bool AudioPlayerEsp32::requestTrack(int track) {
   delete sdReader;
 
   if (!source_ || !source_.seek(dataOffset)) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+    Serial.printf("[AUDIO] requestTrack(%d) -> FAIL (seek_failed)\n", track);
+#endif
     stop();
     return false;
   }
 
+  totalDataBytes_ = dataBytes;
   remainingBytes_ = dataBytes;
   pendingBytes_ = 0;
   pendingOffset_ = 0;
   draining_ = false;
   active_ = true;
   digitalWrite(mitten_hw::AMP_SD_PIN, HIGH);
+#ifndef MITTEN_TRANSPORT_SERIAL
+  Serial.printf("[AUDIO] requestTrack(%d) -> OK (%s, dataBytes=%u, gainShift=%d, ampPin=%d HIGH)\n",
+                track, path.c_str(), (unsigned)dataBytes, mitten_hw::AUDIO_GAIN_SHIFT, mitten_hw::AMP_SD_PIN);
+#endif
   return true;
 }
 
@@ -90,6 +112,9 @@ bool AudioPlayerEsp32::update(uint32_t nowMs) {
     size_t want = remainingBytes_ < sizeof(monoBuf_) ? remainingBytes_ : sizeof(monoBuf_);
     int got = source_.read(reinterpret_cast<uint8_t*>(monoBuf_), want);
     if (got <= 0 || (got % 2) != 0) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+      Serial.printf("[AUDIO] read error (got=%d rem=%u)\n", got, (unsigned)remainingBytes_);
+#endif
       stop();
       return false;
     }
@@ -113,6 +138,9 @@ bool AudioPlayerEsp32::update(uint32_t nowMs) {
         &written,
         pdMS_TO_TICKS(5));
     if (err != ESP_OK) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+      Serial.printf("[AUDIO] i2s_write failed: %d\n", (int)err);
+#endif
       stop();
       return false;
     }
@@ -127,13 +155,16 @@ bool AudioPlayerEsp32::update(uint32_t nowMs) {
   if (remainingBytes_ > 0) return true;
 
   if (!draining_) {
-    i2s_zero_dma_buffer(I2S_NUM_0);
+    // Let tx_desc_auto_clear finish playing the queued DMA buffers before muting AMP_SD_PIN
     draining_ = true;
     drainStartMs_ = nowMs;
     return true;
   }
 
-  if (nowMs - drainStartMs_ >= 220) {
+  if (nowMs - drainStartMs_ >= 160) {
+#ifndef MITTEN_TRANSPORT_SERIAL
+    Serial.printf("[AUDIO] playback finished (streamed=%u bytes)\n", (unsigned)totalDataBytes_);
+#endif
     stop();
     return false;
   }

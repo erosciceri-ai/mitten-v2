@@ -22,6 +22,7 @@ class AudioPlayerEsp32 : public mitten::IAudioPlayer {
   bool i2sInstalled_ = false;
   bool active_ = false;
   File source_;
+  uint32_t totalDataBytes_ = 0;
   uint32_t remainingBytes_ = 0;
   bool draining_ = false;
   uint32_t drainStartMs_ = 0;

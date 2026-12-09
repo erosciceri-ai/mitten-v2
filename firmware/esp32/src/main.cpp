@@ -134,6 +134,20 @@ void loop() {
       gFlexStreamUntilMs = nowMs + 15000;
     } else if (c == 'f') {
       gFlexStreamUntilMs = 0;
+    } else if (c == 'P') {
+      Serial.println("[DIAG] Triggering Track 1 playback...");
+      gAudioPlayer.requestTrack(1);
+    } else if (c == 'R') {
+      mitten::SensorSample s{};
+      std::string serr;
+      bool ok = gSensors.captureSample(s, serr);
+      Serial.printf("[DIAG] ok=%d state=%s gestures=%u playing=%d flex=[%d,%d,%d,%d,%d] mpu=[%.2f,%.2f]\n",
+                    (int)ok,
+                    mitten::stateToString(gDispatcher->state()),
+                    (unsigned)gDispatcher->loadedGestureCount(),
+                    (int)gAudioPlayer.isPlaying(),
+                    (int)s.values[0], (int)s.values[1], (int)s.values[2],
+                    (int)s.values[3], (int)s.values[4], s.values[5], s.values[6]);
     }
   }
   if (gFlexStreamUntilMs != 0) {
