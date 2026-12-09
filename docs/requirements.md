@@ -85,7 +85,7 @@ MITTEN V2 comprende:
 
 ### 3.6. Tecnología de firmware confirmada
 
-- **REQ-FIR-001:** **MicroPython es la tecnología seleccionada para el firmware de MITTEN V2** que se ejecuta en el ESP32.
+- **REQ-FIR-001:** **C++ (PlatformIO / Arduino-ESP32) es la tecnología seleccionada para el firmware de MITTEN V2** que se ejecuta en el ESP32 (migrado desde MicroPython para liberar >200 KB de RAM y soportar hasta 50 gestos estables con Wi-Fi + I²S).
 - **REQ-FIR-002:** El firmware V1 monolítico es solo una referencia; el firmware V2 debe ser modular y mantenible.
 
 ## 4. Usuarios y autenticación
@@ -576,7 +576,7 @@ Quedan explícitamente fuera del alcance actual de MITTEN V2:
 
 Las siguientes decisiones permanecen abiertas y pueden resolverse en fases posteriores sin bloquear la arquitectura actual de MITTEN V2:
 
-1. **Validación física en placa de audio SPI/I²S y Wi-Fi relay (T6):** confirmar en el hardware real la versión instalada de MicroPython (`v1.29.0` frente a `v1.26.1`), las llamadas de periféricos, la lectura/escritura FAT en microSD, TLS contra Render y el consumo de RAM.
+1. **Validación física en placa de audio SPI/I²S y Wi-Fi relay (T6):** completada en hardware real con firmware C++ (`esp32dev`), confirmando montaje microSD FAT32, reproducción WAV PCM 16 kHz a `-6 dB` vía MAX98357A, portal cautivo `MITTEN-XXXX`, relay `wss://` contra Render y carga `3072 B` por WebSocket.
 
 2. **Algoritmo de reconocimiento definitivo:** el algoritmo de MITTEN V1 se utiliza como baseline inicial. Futuras alternativas podrán evaluarse mediante pruebas reproducibles sin cambiar los contratos actuales.
 
@@ -584,7 +584,7 @@ Las siguientes decisiones permanecen abiertas y pueden resolverse en fases poste
 
 No vuelven a considerarse decisiones pendientes:
 
-- firmware en MicroPython;
+- firmware en C++ (PlatformIO);
 - backend con Node.js, Express y TypeScript, con SQLite local o PostgreSQL;
 - frontend con React, Vite y TypeScript;
 - Web Serial como único propietario del puerto serie (modo USB) y Wi-Fi relay saliente `wss://` vía backend (modo Wi-Fi);

@@ -333,9 +333,9 @@ export function CreateGesturePage() {
         <p className="font-medium text-text mb-2">Cómo obtener una buena captura</p>
         <ol className="list-decimal list-inside space-y-1">
           <li>Conectá MITTEN y esperá hasta que aparezca como listo.</li>
-          <li>Iniciá la captura y adoptá el gesto cuando la pantalla te lo indique.</li>
-          <li>Mantené la mano estable hasta que termine el registro.</li>
-          <li>Escribí la frase que querés comunicar y guardá el gesto.</li>
+          <li>Iniciá la captura y mantené la postura estable durante ~1,2 segundos (50 muestras de los 5 flex + orientación).</li>
+          <li>Escribí la frase que querés escuchar y guardá el gesto.</li>
+          <li>En la pantalla siguiente vas a poder generar su voz hablada con un clic antes de sincronizar.</li>
         </ol>
       </div>
     </div>

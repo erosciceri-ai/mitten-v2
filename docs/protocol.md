@@ -13,7 +13,7 @@ mediante **USB Serial / Web Serial API** (`TRANSPORT_MODE = "serial"`) o mediant
 La especificación debe permitir implementar de forma independiente y compatible:
 
 - el cliente de transporte (`SerialTransport` y `RelayTransport`) en `apps/web`;
-- el protocolo del firmware MicroPython en `firmware/esp32`;
+- el protocolo del firmware C++ (PlatformIO) en `firmware/esp32`;
 - los contratos correspondientes en `packages/contracts`;
 - el simulador ubicado en `tools/esp32-simulator`.
 
@@ -264,7 +264,7 @@ Direcciones permitidas:
 
 El frontend no envía `response` ni `event`. El dispositivo no inicia `request`.
 
-Esta asimetría evita ciclos de mensajes y simplifica la implementación en MicroPython.
+Esta asimetría evita ciclos de mensajes y simplifica la implementación en el firmware C++ del ESP32.
 
 ### 5.1. Reglas de entrega
 
@@ -819,7 +819,7 @@ No se envía toda la biblioteca en un único JSON.
 
 La transferencia de un gesto por frame se elige porque:
 
-- limita el pico de RAM en MicroPython;
+- limita el pico de RAM en el ESP32;
 - permite validar cada unidad antes de continuar;
 - proporciona progreso mediante las respuestas;
 - permite timeouts por paso;
@@ -1260,7 +1260,7 @@ El firmware nunca confía en que el frontend ya validó los datos.
 - validadores de runtime;
 - fixtures válidos e inválidos.
 
-MicroPython no importa directamente TypeScript. El firmware mantiene una implementación equivalente y debe validarse con los mismos fixtures serializados cuando sea práctico.
+El firmware C++ no importa directamente TypeScript. Mantiene una implementación equivalente en `mitten_core` y se valida con pruebas Unity equivalentes a los fixtures del contrato.
 
 ### 14.4. Reglas JSON adicionales
 

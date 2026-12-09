@@ -44,6 +44,7 @@ export function DashboardPage() {
   const [audioByGestureId, setAudioByGestureId] = useState<Map<number, boolean>>(() => new Map());
   const [isLoadingLibrary, setIsLoadingLibrary] = useState(true);
   const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [gloveTracks, setGloveTracks] = useState<Map<number, number> | null>(null);
 
   const loadLibrary = useCallback(async () => {
     setIsLoadingLibrary(true);
@@ -70,6 +71,12 @@ export function DashboardPage() {
   }, [loadLibrary]);
 
   useEffect(() => {
+    if (!isConnected) {
+      setGloveTracks(null);
+    }
+  }, [isConnected]);
+
+  useEffect(() => {
     if (location.hash === '#audio-guante' && isConnected) {
       document.getElementById('audio-guante')?.scrollIntoView({ behavior: 'smooth' });
     }
@@ -90,6 +97,13 @@ export function DashboardPage() {
   const modeLocked = isConnected || isConnecting;
   const usbSupported = isWebSerialSupported();
   const missingAudioCount = Math.max(gestureCount - audioReadyCount, 0);
+  const profileSynced = syncIsComplete || Boolean(activeProfile && gestureCount > 0 && activeProfile.gestureCount === gestureCount);
+  const tracksOnGloveCount = useMemo(() => {
+    if (!gloveTracks) return 0;
+    return gestures.filter((gesture) => gloveTracks.has(gesture.audioTrack)).length;
+  }, [gestures, gloveTracks]);
+  const missingOnGloveCount = Math.max(audioReadyCount - tracksOnGloveCount, 0);
+  const allOnGlove = Boolean(isConnected && gloveTracks && gestureCount > 0 && missingAudioCount === 0 && missingOnGloveCount === 0);
 
   const handleModeChange = (mode: DeviceMode) => {
     try {
@@ -141,7 +155,7 @@ export function DashboardPage() {
         description: isDemoMode
           ? 'La demo usa el mismo protocolo, sin comunicarse con hardware real.'
           : isRelayMode
-            ? 'El guante debe estar encendido, vinculado a tu cuenta y con acceso a Internet.'
+            ? 'Encendé el guante, verificá que esté vinculado a tu cuenta (código abajo si es la primera vez) y conectalo.'
             : 'Usá el cable USB en Chrome o Edge de escritorio y seleccioná su puerto para comenzar.',
         action: isDemoMode ? 'Iniciar simulador' : isRelayMode ? 'Conectar por Wi-Fi' : 'Conectar por USB',
         kind: 'connect' as const,
@@ -151,32 +165,76 @@ export function DashboardPage() {
       : missingAudioCount > 0
         ? {
             title: 'Prepará las frases de audio',
-            description: `${missingAudioCount} ${missingAudioCount === 1 ? 'gesto necesita' : 'gestos necesitan'} un MP3 antes del uso autónomo.`,
+            description: `${missingAudioCount} ${missingAudioCount === 1 ? 'gesto necesita' : 'gestos necesitan'} generar su voz MP3 antes del uso autónomo.`,
             action: 'Revisar biblioteca',
             href: '/gestures',
           }
-        : { title: 'Sincronizá el perfil', description: 'Enviá la biblioteca completa al guante y después verificá la microSD.', action: 'Ir a sincronizar', href: '/sync' };
+        : !profileSynced
+          ? {
+              title: 'Sincronizá el perfil',
+              description: 'Enviá tu biblioteca al ESP32 para que reconozca estos gestos localmente.',
+              action: 'Ir a sincronizar',
+              href: '/sync',
+            }
+          : gloveTracks !== null && missingOnGloveCount > 0
+            ? {
+                title: 'Subí las voces a la microSD',
+                description: `${missingOnGloveCount} ${missingOnGloveCount === 1 ? 'pista falta' : 'pistas faltan'} cargar en la tarjeta del guante para que pueda hablar solo.`,
+                action: 'Ir a Audio en el guante',
+                href: '#audio-guante',
+              }
+            : allOnGlove
+              ? {
+                  title: '¡MITTEN está listo para usar sin PC!',
+                  description: 'Tu perfil y todas las voces ya están guardados en el guante. Podés cerrar esta página y probar tus gestos en cualquier momento.',
+                  action: 'Enseñar otro gesto',
+                  href: '/gestures/new',
+                }
+              : { title: 'Sincronizá el perfil', description: 'Enviá la biblioteca completa al guante y después verificá la microSD.', action: 'Ir a sincronizar', href: '/sync' };
 
   const journey = [
     {
       label: 'Conectar',
       detail: isConnected ? (isDemoMode ? 'Simulador conectado' : isRelayMode ? 'Conectado por Wi-Fi' : 'Conectado por USB') : 'Pendiente',
       done: isConnected,
+      href: undefined as string | undefined,
+      linkLabel: undefined as string | undefined,
     },
     {
       label: 'Enseñar gestos',
       detail: isLoadingLibrary ? 'Consultando…' : libraryError ? 'Error al consultar' : `${gestureCount} ${gestureCount === 1 ? 'gesto' : 'gestos'}`,
       done: !libraryError && gestureCount > 0,
+      href: '/gestures',
+      linkLabel: 'Abrir biblioteca',
     },
     {
       label: 'Preparar audio',
       detail: isLoadingLibrary ? 'Consultando…' : libraryError ? 'Error al consultar' : gestureCount > 0 ? `${audioReadyCount} de ${gestureCount}` : 'Sin gestos',
       done: !libraryError && gestureCount > 0 && missingAudioCount === 0,
+      href: '/gestures',
+      linkLabel: 'Ver voces',
     },
     {
       label: 'Sincronizar',
-      detail: syncIsComplete ? 'Perfil actualizado' : activeProfile ? `${activeProfile.gestureCount} en MITTEN` : 'Pendiente',
-      done: syncIsComplete,
+      detail: profileSynced ? 'Perfil actualizado' : activeProfile ? `${activeProfile.gestureCount} en MITTEN` : 'Pendiente',
+      done: profileSynced,
+      href: '/sync',
+      linkLabel: 'Ir a sincronizar',
+    },
+    {
+      label: 'Subir audios al guante',
+      detail: !isConnected
+        ? 'Conectá el guante'
+        : libraryError
+          ? 'Esperando biblioteca'
+          : gestureCount === 0
+            ? 'Sin gestos'
+            : gloveTracks === null
+              ? 'Consultando microSD…'
+              : `${tracksOnGloveCount} de ${gestureCount} en microSD`,
+      done: allOnGlove,
+      href: isConnected ? '#audio-guante' : undefined,
+      linkLabel: isConnected ? 'Ver pistas' : undefined,
     },
   ];
 
@@ -189,7 +247,12 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="Panel de preparación"
         title="Prepará MITTEN para hablar"
-        description={<>Hola, {user?.email}. Completá el recorrido una vez y después vas a poder usar el guante sin mantener esta página abierta.</>}
+        description={<>Hola, {user?.email}. Completá los cinco pasos una vez y después vas a poder usar el guante sin mantener esta página abierta.</>}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/#paso-a-paso">Cómo usar el guante</Link>
+          </Button>
+        }
       />
 
       <section className="app-panel p-5" aria-labelledby="device-mode-title">
@@ -284,6 +347,13 @@ export function DashboardPage() {
               <Cable aria-hidden="true" />
               {isConnecting ? 'Conectando…' : nextStep.action}
             </Button>
+          ) : nextStep.href.startsWith('#') ? (
+            <Button asChild className="shrink-0">
+              <a href={nextStep.href}>
+                {nextStep.action}
+                <ArrowRight aria-hidden="true" />
+              </a>
+            </Button>
           ) : (
             <Button asChild className="shrink-0">
               <Link to={nextStep.href}>
@@ -301,16 +371,21 @@ export function DashboardPage() {
             <h2 id="journey-title" className="text-lg font-bold text-text">Camino al uso autónomo</h2>
             <p className="mt-1 text-sm text-text-muted">Un gesto pasa de tu mano a una frase guardada en el guante.</p>
           </div>
-          {syncIsComplete ? (
+          {allOnGlove ? (
+            <StatusBadge tone="success">
+              <Check aria-hidden="true" />
+              Listo para usar sin PC
+            </StatusBadge>
+          ) : syncIsComplete ? (
             <StatusBadge tone="success">
               <Check aria-hidden="true" />
               Perfil actualizado
             </StatusBadge>
           ) : null}
         </div>
-        <ol className="grid grid-cols-1 divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
+        <ol className="grid grid-cols-1 divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
           {journey.map((step, index) => (
-            <li key={step.label} className="flex gap-3 px-2 py-5 md:block md:px-5">
+            <li key={step.label} className="flex gap-3 px-2 py-5 md:block md:px-4">
               <span
                 className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${step.done ? 'bg-success text-background' : 'border border-border bg-mist text-text-muted'}`}
                 aria-hidden="true"
@@ -320,12 +395,23 @@ export function DashboardPage() {
               <div className="md:mt-3">
                 <p className="font-semibold text-text">{step.label}</p>
                 <p className="mt-0.5 text-sm text-text-muted">{step.detail}</p>
+                {step.href && step.linkLabel ? (
+                  step.href.startsWith('#') ? (
+                    <a href={step.href} className="mt-1.5 inline-block text-xs font-semibold text-primary-text hover:underline">
+                      {step.linkLabel} →
+                    </a>
+                  ) : (
+                    <Link to={step.href} className="mt-1.5 inline-block text-xs font-semibold text-primary-text hover:underline">
+                      {step.linkLabel} →
+                    </Link>
+                  )
+                ) : null}
               </div>
             </li>
           ))}
         </ol>
         <Notice tone="warning" title="Antes de usar MITTEN de forma autónoma">
-          Después de sincronizar el perfil, usá el panel «Audio en el guante» para enviar las pistas WAV a <code className="font-mono">/mitten_audio/audio/NNNN.wav</code> en la microSD.
+          Primero sincronizá el perfil para guardar los movimientos en el ESP32 y después enviá las pistas WAV desde «Audio en el guante» hacia <code className="font-mono">/mitten_audio/audio/NNNN.wav</code> en la microSD.
         </Notice>
       </Panel>
 
@@ -379,6 +465,16 @@ export function DashboardPage() {
             </dl>
           </details>
         ) : null}
+        {isConnected && !isDemoMode && lastRecognition ? (
+          <Notice
+            tone="success"
+            title={`Último gesto reconocido: «${matchedRecognition ? matchedRecognition.name : `Gesto ${lastRecognition.gestureId}`}»`}
+            className="mt-4"
+            live
+          >
+            Pista de audio {lastRecognition.audioTrack} activada en el guante. Para volver a dispararla, relajá la mano o cambiá de postura.
+          </Notice>
+        ) : null}
         {isConnected && isDemoMode ? (
           <div className="mt-5 flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:flex-wrap sm:items-center">
             <Button type="button" variant="outline" onClick={() => void handleRestartDemo()}>
@@ -408,6 +504,7 @@ export function DashboardPage() {
           isLoadingLibrary={isLoadingLibrary}
           libraryError={libraryError}
           onLibraryRefresh={loadLibrary}
+          onGloveTracksChange={setGloveTracks}
         />
       ) : null}
     </div>

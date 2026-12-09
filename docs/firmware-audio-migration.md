@@ -1,16 +1,16 @@
 # Migración del audio autónomo del guante
 
-**Decisión aprobada:** el ESP32 lee pistas WAV PCM desde microSD por SPI y entrega PCM por I²S al MAX98357A y al parlante. La reproducción (`firmware/esp32/audio.py`), la recepción transaccional (`audio_store.py`, comandos `audio.*`) y la conversión MP3→WAV en el navegador (`docs/audio-transfer.md`) ya están integradas en software; **la validación física en placa sigue pendiente**.
+**Decisión aprobada y validada en placa real:** el ESP32 lee pistas WAV PCM desde microSD por SPI y entrega PCM por I²S al MAX98357A y al parlante (atenuación `-6 dB`, drenado DMA limpio). Tras la migración completa del firmware a **C++ (PlatformIO)**, la reproducción (`src/audio_player_esp32.cpp`), la recepción transaccional en bloques de 3072 B (`lib/mitten_core/src/audio_store.cpp`, comandos `audio.*`), la limpieza automática de pistas obsoletas al hacer `sync.commit` y la conversión MP3→WAV en el navegador (`docs/audio-transfer.md`) quedaron operativas y verificadas en el hardware real. (La etapa previa en MicroPython quedó reemplazada por `firmware/esp32` en C++).
 
-## Punto de partida
+## Punto de partida actual (C++ PlatformIO)
 
-- El firmware arranca en `firmware/esp32/main.py`; `hardware.py` inicializa sensores, transporte serie y el reproductor SPI/I²S. DFPlayer por UART queda como antecedente histórico, no como dependencia activa. El modo de diagnóstico USB pertenece a una etapa anterior.
-- El reconocimiento pasa `audioTrack` al reproductor desde `firmware/esp32/protocol/commands.py`. El rango lógico 1–50 se mantiene y se resuelve a `/mitten_audio/audio/{audioTrack:04d}.wav`. El protocolo V2 no cambia.
-- Se aceptan WAV RIFF PCM mono, 16 kHz, 16 bits. La reproducción entrega bloques de 512 bytes desde el ciclo de actualización; errores de audio no deben interrumpir protocolo, captura ni reconocimiento.
-- Si no se monta la tarjeta, el amplificador permanece deshabilitado y el firmware conserva los demás servicios; la reproducción queda no disponible hasta reiniciar.
-- La API genera MP3 y la web permite descargar un respaldo ZIP o convertir cada pista a WAV en el navegador para subirla al guante vía `audio.*` (`docs/audio-transfer.md`). El paquete MP3 por sí solo no acredita que los archivos estén en el guante; `sync.*` sigue transmitiendo únicamente el perfil y sus identificadores de pista.
+- El firmware arranca en `firmware/esp32/src/main.cpp`; `src/hardware_esp32.cpp` inicializa los 5 sensores flex, el MPU6050, el transporte Serial/WebSocket (`relay_client.cpp`) y el reproductor SPI/I²S (`audio_player_esp32.cpp`). DFPlayer por UART queda solo como antecedente histórico.
+- El reconocimiento dispara `audioTrack` al entrar en una postura (y vuelve a armarse al salir) desde `FirmwareDispatcher`. El rango lógico 1–50 se mantiene y se resuelve a `/mitten_audio/audio/{audioTrack:04d}.wav`. El protocolo V2 no cambia.
+- Se aceptan WAV RIFF PCM mono, 16 kHz, 16 bits, aplicados con `-6 dB` (`AUDIO_GAIN_SHIFT = 1`) para evitar saturación en el parlante; errores de audio no interrumpen protocolo, captura ni reconocimiento.
+- Si no se monta la tarjeta, el amplificador permanece deshabilitado y el firmware conserva los demás servicios; `audio.status` reporta disponibilidad.
+- La API genera MP3 y la web permite descargar un respaldo ZIP o convertir cada pista a WAV en el navegador para subirla al guante vía `audio.*` (`docs/audio-transfer.md`). Al ejecutar `sync.commit`, el firmware borra automáticamente pistas antiguas que dejaron de estar asignadas en el perfil.
 
-## Pinout provisional
+## Pinout de hardware (`include/hardware_config.h`)
 
 Referencia: último esquemático informado. Antes de programar la configuración definitiva, contrastar orden y continuidad de señales con la PCB fabricada; verificar alimentación, masa, niveles lógicos y el parlante instalado. No conectar la alimentación portátil a la PCB hasta comprobar la salida y polaridad del módulo real.
 

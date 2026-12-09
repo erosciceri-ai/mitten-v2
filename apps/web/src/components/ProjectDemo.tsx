@@ -16,11 +16,11 @@ const stages: Record<DemoStage, { label: string; detail: string }> = {
   },
   matching: {
     label: 'Comparando el gesto',
-    detail: 'El ESP32 contrasta la muestra con el perfil que fue sincronizado previamente.',
+    detail: 'El firmware en C++ del ESP32 contrasta la muestra con el perfil guardado en LittleFS.',
   },
   speaking: {
     label: 'Frase reconocida',
-    detail: 'El ESP32 reproduce la pista WAV desde la microSD por I²S (MAX98357A).',
+    detail: 'Reproduce la pista WAV (16 kHz a -6 dB) desde la microSD por MAX98357A y espera a que relajes la mano.',
   },
 };
 

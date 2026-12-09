@@ -6,7 +6,7 @@ Esta guía describe el entorno mínimo para trabajar con MITTEN V2 sin hardware 
 
 - Node.js 20.17.0 o superior dentro de la línea compatible indicada en `package.json`.
 - npm.
-- Python 3.11 o superior con `pytest` para las pruebas del firmware.
+- Python 3.11+ con PlatformIO (`pio`) para compilar y correr los tests Unity nativos del firmware C++ (`firmware/esp32`).
 - Chrome o Edge para las funciones Web Serial.
 
 ## Preparación
@@ -41,7 +41,7 @@ La API escucha por defecto en `http://localhost:3000` y la web en `http://localh
 ```bash
 npm test
 npm run build
-python -B -m pytest firmware/esp32/tests -q -p no:cacheprovider
+pio test -d firmware/esp32 -e native -v
 npm audit --omit=dev
 ```
 

@@ -35,13 +35,8 @@ también finalizó correctamente y la prueba integral quedó incluida en la suit
   La aplicación web convierte cada MP3 a WAV PCM (16 kHz mono 16 bits) y lo sube al
   guante mediante `audio.*` hacia `/mitten_audio/audio/NNNN.wav` (`docs/audio-transfer.md`);
   el ZIP `/api/audio/package` conserva un respaldo MP3 manual.
-- Firmware: completar `hardware_config.example.py` como `hardware_config.py` con
-  GPIO, UART, I²C, dirección MPU, atenuación ADC y offsets medidos. No se infiere
-  el cableado de V1. Elegir `TRANSPORT_MODE` (`"serial"` por USB o `"relay"` por Wi-Fi)
-  y `RELAY_URL` según la placa.
-- Validar en el ESP32 real: compatibilidad de la versión MicroPython, lecturas y
-  orientación del MPU, calibración física, captura, memoria con el perfil máximo,
-  portal Wi-Fi + TLS del relay, reproducción SPI/I²S según el [plan de migración](firmware-audio-migration.md) y recuperación ante cortes eléctricos.
+- Firmware: el proyecto en `firmware/esp32` compila y corre pruebas unitarias nativas en C++ con `pio test -d firmware/esp32 -e native -v`. Opcionalmente, `include/hardware_config.local.h` permite fijar credenciales Wi-Fi, relay y pinout local sin modificar `hardware_config.h`.
+- Validación en ESP32 real (completada con firmware C++): lecturas flex y MPU6050, captura, perfil en LittleFS (>200 KB RAM libre), portal Wi-Fi (`MITTEN-XXXX`, botón `BOOT` 3 s) + TLS del relay, reproducción SPI/I²S a `-6 dB` y limpieza automática de pistas obsoletas.
 
 El baseline local usa el score V1 por centros de rangos, denominadores mínimos
 400 ADC/20 grados y umbral inclusivo 2; los tests fijan vectores de aceptación y

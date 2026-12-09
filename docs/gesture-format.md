@@ -8,7 +8,7 @@ Este documento define el formato canónico de los datos físicos de un gesto (`d
 apps/web ↔ apps/api ↔ firmware/esp32 ↔ packages/contracts ↔ tools/esp32-simulator
 ```
 
-El formato debe permitir implementar serialización, validación y reconocimiento en **TypeScript** y **MicroPython** sin ambigüedades.
+El formato debe permitir implementar serialización, validación y reconocimiento en **TypeScript** y **C++ (firmware ESP32)** sin ambigüedades.
 
 No define:
 
@@ -131,7 +131,7 @@ La calibración se realiza durante `CALIBRATING`, y los offsets deben aplicarse 
 ### 4.3. Precisión
 
 - TypeScript: `number` (IEEE-754 double).
-- MicroPython: `float` (IEEE-754 single en la mayoría de puertos ESP32; precisión suficiente para 1 decimal en grados y entero en ADC).
+- C++ (`ESP32`): `float` / `double` (IEEE-754 single/double en ESP32; precisión suficiente para 1 decimal en grados y entero en ADC).
 - No se exige redondeo fijo; `summary.mean` conserva la precisión natural de la división.
 - `samples` pueden contener valores enteros (flex) o con decimales (MPU).
 
@@ -261,7 +261,7 @@ La semántica y estrategia de sincronización/persistencia del perfil están def
 
 La implementación DEBE preservar `data` sin modificar su estructura ni significado.
 
-## 8. Compatibilidad TypeScript ↔ MicroPython
+## 8. Compatibilidad TypeScript ↔ C++ (Firmware ESP32)
 
 ### 8.1. Contratos compartidos (`packages/contracts`)
 
@@ -273,18 +273,18 @@ Debe proporcionar:
 - Fixtures: `validGestureData`, `invalidGestureData[]`.
 - Ante una contradicción entre `packages/contracts` y este documento dentro del ámbito de `GestureData`, `docs/gesture-format.md` define el comportamiento esperado.
 
-### 8.2. Implementación MicroPython
+### 8.2. Implementación C++ (`firmware/esp32/lib/mitten_core`)
 
 El firmware mantiene una implementación **equivalente**:
 
 - Mismos nombres de campos y tipos.
-- `json.loads()` / `json.dumps()` nativo.
+- Serialización/parseo JSON mediante `ArduinoJson`.
 - Validación imperativa equivalente (longitudes, rangos, `min ≤ mean ≤ max`).
-- No importa TypeScript; se valida con los mismos fixtures serializados (JSON) cuando sea práctico.
+- No importa TypeScript; se valida mediante pruebas unitarias Unity (`pio test -d firmware/esp32 -e native`) contra los mismos casos de borde.
 
 ### 8.3. Diferencias toleradas
 
-- MicroPython `float` es single-precision; TypeScript `number` es double. La diferencia es irrelevante para los rangos y precisión requeridos.
+- En C++/ESP32 los floats serializados a JSON conservan precisión suficiente para grados y enteros ADC frente a `number` (IEEE-754 double) en TypeScript.
 - En `data.version = 1`, `samples` es obligatorio y `sampleCount ≥ 1` en todos los casos. Cualquier relajación requerirá una nueva versión del formato (`data.version = 2`).
 
 ---

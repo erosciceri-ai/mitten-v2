@@ -14,16 +14,64 @@ const contactEmail = import.meta.env.VITE_CONTACT_EMAIL?.trim();
 const processSteps = [
   {
     title: 'La mano realiza un gesto',
-    text: 'Cinco sensores flex registran la posición de los dedos y el MPU6050 mide la orientación de la mano.',
+    text: 'Cinco sensores flex registran la posición de los dedos y el MPU6050 mide la inclinación de la mano (7 dimensiones por muestra).',
   },
   {
     title: 'MITTEN interpreta el movimiento',
-    text: 'El ESP32 compara las siete dimensiones capturadas con el perfil de gestos aprendido por la persona.',
+    text: 'El firmware nativo en C++ del ESP32 compara la postura en tiempo real con el perfil de hasta 50 gestos guardado en LittleFS.',
   },
   {
     title: 'El guante reproduce la frase',
-    text: 'Al reconocer el gesto, el ESP32 reproduce desde la microSD la pista WAV asociada mediante el amplificador MAX98357A.',
+    text: 'Al entrar en el gesto, reproduce una sola vez la pista WAV (16 kHz mono a -6 dB) desde la microSD vía MAX98357A y se rearma al relajar la mano.',
   },
+];
+
+const setupSteps = [
+  {
+    number: '01',
+    title: 'Encendé el guante y abrí su red Wi-Fi',
+    text: 'Si el guante todavía no tiene Wi-Fi guardado, crea la red MITTEN-XXXX (contraseña mitten1234) y abre http://192.168.4.1. Para cambiar de red o cuenta más adelante, mantené presionado el botón BOOT del ESP32 durante 3 segundos.',
+    badge: 'Red MITTEN-XXXX · BOOT 3s',
+  },
+  {
+    number: '02',
+    title: 'Vinculá el guante con tu cuenta',
+    text: 'Ingresá al Panel de la aplicación y tocá «Generar código de vinculación» (6 dígitos válidos por 10 minutos). En el portal del guante elegí tu Wi-Fi de 2,4 GHz, poné tu contraseña y pegá ese código.',
+    badge: 'Wi-Fi 2,4 GHz + código',
+  },
+  {
+    number: '03',
+    title: 'Conectá y enseñá tus gestos',
+    text: 'Tocá «Conectar por Wi-Fi» (o usá USB / Modo demostración). Entrá a Gestos → Nuevo gesto, tocá «Iniciar captura», sostené la postura ~1,2 segundos (50 muestras) y escribí la frase hablada.',
+    badge: '50 muestras · 7 dimensiones',
+  },
+  {
+    number: '04',
+    title: 'Generá la voz hablada (TTS)',
+    text: 'En la ficha del gesto recién guardado, tocá «Generar audio» para crear su frase de voz en español y escuchala al instante desde la web.',
+    badge: 'Síntesis TTS',
+  },
+  {
+    number: '05',
+    title: 'Sincronizá tu perfil en el ESP32',
+    text: 'Andá a Sincronizar para guardar tu biblioteca completa en la memoria interna del guante (LittleFS). Al hacerlo, el firmware limpia automáticamente las pistas viejas de gestos borrados.',
+    badge: 'Hasta 50 gestos locales',
+  },
+  {
+    number: '06',
+    title: 'Subí las voces a la microSD y usalo sin PC',
+    text: 'En el Panel («Audio en el guante»), tocá «Enviar los que faltan». Tu navegador convierte cada MP3 a WAV y lo sube en bloques rápidos de 3 KB (~7–9 s) sin sacar la tarjeta. ¡Listo para usar sin computadora ni Internet!',
+    badge: 'Uso 100% autónomo',
+  },
+];
+
+const hardwarePinout = [
+  { subsystem: 'Microcontrolador', component: 'ESP32-WROOM-32 (Firmware C++ PlatformIO)', pins: 'Wi-Fi 2,4 GHz · LittleFS · >200 KB RAM libre' },
+  { subsystem: '5 Sensores Flex', component: 'Lectura de dedos Flex 1 a Flex 5 (ADC 12-bit)', pins: 'GPIO 36, 34, 35, 32, 33' },
+  { subsystem: 'Sensor de movimiento', component: 'MPU6050 (orientación roll / pitch I²C)', pins: 'SDA GPIO 21 · SCL GPIO 22 · Dir. 0x68' },
+  { subsystem: 'Almacenamiento de voz', component: 'Lector microSD SPI (/mitten_audio/audio/NNNN.wav)', pins: 'SCK 18 · MISO 19 · MOSI 23 · CS 13' },
+  { subsystem: 'Salida de audio', component: 'Amplificador I²S MAX98357A + parlante (-6 dB)', pins: 'LRC 25 · BCLK 26 · DIN 27 · SD/EN GPIO 14' },
+  { subsystem: 'Configuración Wi-Fi', component: 'Botón BOOT para abrir portal cautivo', pins: 'GPIO 0 (mantener 3 segundos)' },
 ];
 
 const connectionModes = [
@@ -65,6 +113,18 @@ const faqs = [
     answer: 'Cada gesto genera su frase con síntesis de voz (TTS). Desde el panel «Audio en el guante», tu navegador la convierte automáticamente a WAV PCM 16 kHz mono y la envía al guante sin sacar la microSD; también podés descargar un respaldo ZIP.',
   },
   {
+    question: '¿Cómo vinculo el guante a mi Wi-Fi por primera vez o si cambio de red?',
+    answer: 'Al encender sin Wi-Fi guardado, el guante abre la red MITTEN-XXXX (contraseña mitten1234). Conectate desde tu celular o PC, entrá a http://192.168.4.1, elegí tu red Wi-Fi de 2,4 GHz e ingresá el código de 6 dígitos generado en el Panel. Si más adelante querés cambiar de red o de cuenta, mantené apretado el botón BOOT del ESP32 durante 3 segundos.',
+  },
+  {
+    question: '¿Por qué dice la frase una sola vez aunque mantenga el gesto hecho?',
+    answer: 'MITTEN dispara el audio una única vez cuando detecta que entraste en la postura, para evitar que repita la misma palabra en bucle. Apenas relajás la mano o cambiás de posición, el detector vuelve a armarse automáticamente.',
+  },
+  {
+    question: '¿Qué pasa si borro o reemplazo un gesto que ya tenía audio en la microSD?',
+    answer: 'Al presionar «Sincronizar», el firmware C++ actualiza el perfil en LittleFS y borra automáticamente de la microSD los archivos WAV de pistas eliminadas o reasignadas. Si solo regeneraste la voz de un gesto existente, usá «Reenviar» en el panel Audio en el guante.',
+  },
+  {
     question: '¿Es un dispositivo médico?',
     answer: 'No. MITTEN V2.1 es un prototipo funcional educativo. Su efectividad clínica todavía no fue establecida.',
   },
@@ -72,7 +132,8 @@ const faqs = [
 
 const sectionLinks = [
   { href: '#funcionamiento', label: 'Cómo funciona' },
-  { href: '#tecnologia', label: 'Tecnología' },
+  { href: '#paso-a-paso', label: 'Paso a paso' },
+  { href: '#tecnologia', label: 'Cómo se hizo' },
   { href: '#demostracion', label: 'Demostración' },
   { href: '#contacto', label: 'Contacto' },
 ] as const;
@@ -255,6 +316,21 @@ export function PublicHomePage() {
               ))}
             </ol>
 
+            <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <article className="rounded-2xl border border-border bg-surface p-5">
+                <h3 className="text-base font-bold text-text">Suena una sola vez por postura</h3>
+                <p className="mt-2 text-sm leading-6 text-text-muted">
+                  Cuando mantenés un gesto, MITTEN reproduce la frase una vez y espera a que relajes la mano o cambies de postura antes de volver a activarse, evitando repeticiones continuas.
+                </p>
+              </article>
+              <article className="rounded-2xl border border-border bg-surface p-5">
+                <h3 className="text-base font-bold text-text">Limpieza automática de audios viejos</h3>
+                <p className="mt-2 text-sm leading-6 text-text-muted">
+                  Al sincronizar tu perfil actualizado, el firmware borra de la microSD las pistas que pertenecían a gestos eliminados o reasignados para que no suene una frase anterior por error.
+                </p>
+              </article>
+            </div>
+
             <div className="mt-10 border-t border-border pt-8">
               <h3 className="text-lg font-bold text-text">Tres formas de conectar el guante</h3>
               <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -269,6 +345,29 @@ export function PublicHomePage() {
                 ))}
               </div>
             </div>
+          </div>
+        </section>
+
+        <section className="public-section guide-section" id="paso-a-paso" aria-labelledby="setup-guide-title">
+          <div className="public-container">
+            <div className="section-heading section-heading--horizontal">
+              <div>
+                <h2 id="setup-guide-title">Cómo usar MITTEN paso a paso.</h2>
+              </div>
+              <p>Configurás tu biblioteca una sola vez desde el navegador. Después podés apagar la computadora y usar el guante de forma totalmente autónoma.</p>
+            </div>
+            <ol className="guide-steps-grid">
+              {setupSteps.map((step) => (
+                <li key={step.number} className="guide-step-card">
+                  <div className="guide-step-card__head">
+                    <span className="process-number" aria-hidden="true">{step.number}</span>
+                    <span className="guide-step-card__badge">{step.badge}</span>
+                  </div>
+                  <h3>{step.title}</h3>
+                  <p>{step.text}</p>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
@@ -288,11 +387,11 @@ export function PublicHomePage() {
                 </div>
                 <h3>Dentro del guante</h3>
                 <ul>
-                  <li><span>ESP32</span><small>Control y reconocimiento</small></li>
-                  <li><span>5 sensores flex</span><small>Flexión de los dedos</small></li>
-                  <li><span>MPU6050</span><small>Orientación y movimiento</small></li>
-                  <li><span>MAX98357A</span><small>Amplificador I²S (WAV PCM)</small></li>
-                  <li><span>microSD y parlante</span><small>Audio disponible sin PC</small></li>
+                  <li><span>ESP32-WROOM-32</span><small>Firmware C++ nativo y reconocimiento L1</small></li>
+                  <li><span>5 sensores flex</span><small>Flexión de dedos (GPIO 36, 34, 35, 32, 33)</small></li>
+                  <li><span>MPU6050</span><small>Orientación I²C roll/pitch (GPIO 21 / 22)</small></li>
+                  <li><span>MAX98357A + parlante</span><small>Audio I²S WAV 16 kHz a -6 dB (25/26/27 + SD 14)</small></li>
+                  <li><span>microSD SPI + BOOT</span><small>Pistas locales sin PC (18/19/23/13) y portal (GPIO 0)</small></li>
                 </ul>
               </article>
 
@@ -307,10 +406,42 @@ export function PublicHomePage() {
                   <li><span>React + TypeScript</span><small>Interfaz, WebSocket relay y Web Serial</small></li>
                   <li><span>Node.js + Express</span><small>API REST, relay Wi-Fi y síntesis TTS</small></li>
                   <li><span>SQLite / PostgreSQL</span><small>Cuentas, guantes vinculados y bibliotecas</small></li>
-                  <li><span>Conversión WAV local</span><small>MP3 a WAV PCM 16 kHz en el navegador</small></li>
-                  <li><span>MicroPython + Protocolo V2</span><small>Firmware modular y NDJSON transaccional</small></li>
+                  <li><span>Conversión WAV local</span><small>MP3 a WAV PCM 16 kHz en bloques de 3 KB</small></li>
+                  <li><span>C++ (PlatformIO) + Protocolo V2</span><small>Firmware nativo (&gt;200 KB RAM) y NDJSON transaccional</small></li>
                 </ul>
               </article>
+            </div>
+
+            <div className="evolution-card">
+              <div>
+                <h3>Cómo se hizo y por qué migramos el firmware a C++</h3>
+                <p>
+                  La primera etapa del firmware funcionaba en MicroPython, pero al sostener Wi-Fi y TLS al mismo tiempo la memoria RAM libre caía a unos ~3 KB. Migrar el código completo a <strong>C++ nativo con PlatformIO</strong> liberó más de <strong>200 KB de RAM</strong>, permitió guardar hasta 50 gestos cómodamente, recibir bloques WebSocket de 3 KB para subir audios en pocos segundos, vaciar el buffer I²S sin cortes al final de cada frase y validar la lógica con pruebas unitarias automatizadas.
+                </p>
+              </div>
+              <details className="pinout-details">
+                <summary>Ver mapa completo de componentes y pines del ESP32</summary>
+                <div className="pinout-table-wrap">
+                  <table className="pinout-table">
+                    <thead>
+                      <tr>
+                        <th>Subsistema</th>
+                        <th>Componente y función</th>
+                        <th>Conexión / Pines</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hardwarePinout.map((item) => (
+                        <tr key={item.subsystem}>
+                          <td><strong>{item.subsystem}</strong></td>
+                          <td>{item.component}</td>
+                          <td className="font-mono text-xs">{item.pins}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
             </div>
           </div>
         </section>

@@ -60,6 +60,7 @@ describe('Layout', () => {
     expect(screen.getByRole('navigation', { name: 'Navegación móvil' })).toBeTruthy();
     expect(screen.getByText('Modo demostración')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Salir de la cuenta' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Cómo usar MITTEN' }).getAttribute('href')).toBe('/#paso-a-paso');
     expect(screen.getByRole('link', { name: 'Privacidad' }).getAttribute('href')).toBe('/privacidad');
   });
 });

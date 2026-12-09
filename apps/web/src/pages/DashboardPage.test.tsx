@@ -104,5 +104,32 @@ describe('DashboardPage', () => {
 
     await waitFor(() => expect(screen.getByText(/Reconocimiento simulado: «Hola»/)).toBeTruthy());
     expect(screen.getByText('Simulador conectado')).toBeTruthy();
+    expect(screen.getByText('Subir audios al guante')).toBeTruthy();
+  });
+
+  it('shows live recognition card in real hardware/relay mode and 5-step guidance', async () => {
+    mocks.device.deviceMode = 'relay';
+    mocks.device.isDemoMode = false;
+    mocks.device.isRelayMode = true;
+    mocks.device.isConnected = true;
+    mocks.device.connectionStatus = 'connected';
+    mocks.device.activeProfile = { profileId: 'p1', profileRevision: 'r1', gestureCount: 1 };
+    mocks.device.lastRecognition = { gestureId: 7, audioTrack: 1 };
+    mocks.device.getAudioStatus.mockResolvedValue({ tracks: [{ audioTrack: 1, sizeBytes: 18000 }] });
+    mocks.getGestures.mockResolvedValue({
+      total: 1,
+      gestures: [{ id: 7, name: 'Hola', audioTrack: 1 }],
+    });
+    mocks.getGestureAudioInfo.mockResolvedValue({ filePath: '/audio/1.mp3' });
+
+    render(
+      <MemoryRouter>
+        <DashboardPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => expect(screen.getByText('Último gesto reconocido: «Hola»')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('1 de 1 en microSD')).toBeTruthy());
+    expect(screen.getByText('Siguiente paso: ¡MITTEN está listo para usar sin PC!')).toBeTruthy();
   });
 });

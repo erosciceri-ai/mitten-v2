@@ -51,7 +51,7 @@ La estructura general es:
                                ▼       ▼
                 ┌──────────────────┐   ┌─────────────────────┐
                 │       API        │   │       ESP32         │
-                │ Node + Express   │◄──┤    MicroPython      │
+                │ Node + Express   │◄──┤   C++ (PlatformIO)  │
                 │    apps/api      │WS │  firmware/esp32     │
                 └────────┬─────────┘saliente                 │
                          │             └──────────┬──────────┘
@@ -84,7 +84,7 @@ mitten/
 │
 ├── firmware/
 │   └── esp32/
-│       └── Firmware MicroPython
+│       └── Firmware C++ (PlatformIO)
 │
 ├── packages/
 │   └── contracts/
@@ -399,8 +399,8 @@ La asignación de audio debe manejarse mediante identificadores estables.
 **Convención del firmware actual (microSD SPI + MAX98357A por I²S, DFPlayer retirado):**
 - Carpeta física: `/mitten_audio/audio/` en la microSD FAT32.
 - Nomenclatura: `{audioTrack:04d}.wav` (p.ej. `0001.wav`, `0017.wav`, `0050.wav`), formato WAV RIFF PCM mono, 16 kHz, 16 bits.
-- Reproducción: lectura incremental de bloques de 512 bytes por SPI hacia I²S (`firmware/esp32/audio.py`).
-- Carga desde la web: el navegador descarga el MP3 de la API, lo convierte a WAV (`apps/web/src/audio/gloveWav.ts`) y lo sube con `audio.*` hacia `firmware/esp32/audio_store.py` (`docs/audio-transfer.md`). Validación física en placa pendiente; véase el [plan de migración](firmware-audio-migration.md).
+- Reproducción: lectura incremental de bloques de 512 bytes por SPI hacia I²S con atenuación de `-6 dB` (`firmware/esp32/src/audio_player_esp32.cpp`).
+- Carga desde la web: el navegador descarga el MP3 de la API, lo convierte a WAV (`apps/web/src/audio/gloveWav.ts`) y lo sube con `audio.*` en chunks de 3072 B hacia `AudioStore` (`firmware/esp32/lib/mitten_core/src/audio_store.cpp`, `docs/audio-transfer.md`). En `sync.commit`, las pistas huérfanas de gestos eliminados o reasignados se borran automáticamente de la microSD.
 
 ---
 
@@ -415,7 +415,7 @@ firmware/esp32
 Tecnología:
 
 ```text
-MicroPython
+C++ (PlatformIO / Arduino-ESP32 + FreeRTOS)
 ```
 
 El firmware controla directamente el hardware del guante.
@@ -435,11 +435,11 @@ El firmware es responsable de:
 - almacenamiento de la biblioteca local;
 - captura de nuevos gestos;
 - reconocimiento;
-- acceso a la microSD por SPI, recepción de pistas WAV (`firmware/esp32/audio_store.py`) y salida PCM por I²S (`firmware/esp32/audio.py`, implementados en software; pendiente validación física en PCB);
-- reproducir la pista local asociada al `audioTrack` del gesto reconocido;
+- acceso a la microSD por SPI, recepción de pistas WAV (`audio_store.cpp`) y salida PCM por I²S (`audio_player_esp32.cpp`, con atenuación `-6 dB` y limpieza automática de pistas obsoletas en `sync.commit`);
+- reproducir la pista local asociada al `audioTrack` del gesto reconocido (una vez por entrada en postura, rearmándose al salir);
 - no generar archivos MP3;
 - no asignar `audioTrack`;
-- comunicación Serial (USB) y cliente WebSocket saliente opcional (`relay_transport.py`);
+- comunicación Serial (USB) y cliente WebSocket saliente (`relay_client.cpp` con reensamblado de frames fragmentados);
 - procesamiento de comandos recibidos;
 - envío de eventos y respuestas;
 - almacenamiento del perfil activo;
@@ -460,7 +460,7 @@ Flex 3 ─┤
 Flex 4 ─┼──► ESP32 ───► reconocimiento
 Flex 5 ─┤                    │
         │                    ▼
-MPU6050 ┘                audio SPI / I²S (audio.py, pendiente validación en PCB)
+MPU6050 ┘                audio SPI / I²S (`audio_player_esp32.cpp`)
                              │
                              ▼
                           Parlante
@@ -618,13 +618,13 @@ Los contratos no deben depender de componentes de UI ni de detalles internos del
 Ante una contradicción entre `packages/contracts` y un documento canónico, el documento especializado correspondiente define el comportamiento esperado dentro de su ámbito.
 ---
 
-# 19. Contratos y MicroPython
+# 19. Contratos y Firmware C++
 
-El código TypeScript de `packages/contracts` no puede ejecutarse directamente en MicroPython.
+El código TypeScript de `packages/contracts` no puede ejecutarse directamente en C++ (PlatformIO).
 
-Por lo tanto, el firmware mantiene una implementación equivalente de los contratos necesarios para protocolo, gestos y sincronización.
+Por lo tanto, el firmware mantiene una implementación equivalente en `firmware/esp32/lib/mitten_core/` para protocolo, gestos y sincronización.
 
-La implementación MicroPython debe mantenerse alineada con:
+La implementación en C++ debe mantenerse alineada con:
 
 - `docs/protocol.md` para wire protocol;
 - `docs/gesture-format.md` para `GestureData`;

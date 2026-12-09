@@ -9,7 +9,7 @@ Este directorio contiene la especificación técnica de MITTEN V2.
 | `requirements.md` | Qué debe hacer el sistema: requisitos funcionales, no funcionales, criterios de aceptación y restricciones de producto. | Requisitos de producto |
 | `architecture.md` | Cómo está construido el sistema: componentes, responsabilidades, flujos de alto nivel, principios arquitectónicos y dependencias permitidas. | Arquitectura de alto nivel |
 | `protocol.md` | Contrato canónico y autoritativo de la comunicación ESP32 ↔ frontend (Web Serial USB y Wi-Fi relay opcional `wss://` vía `/ws/web` y `/ws/device`): transporte, framing, envelopes, handshake, estados, captura, sincronización, transferencia WAV (`audio.*`), reconocimiento, errores y ejemplos. | Protocolo serie / relay (wire protocol) |
-| `gesture-format.md` | Contrato canónico y autoritativo de los datos físicos de un gesto (`data`): esquema, unidades, validación, compatibilidad TypeScript/MicroPython y ejemplos. | Formato de gesto |
+| `gesture-format.md` | Contrato canónico y autoritativo de los datos físicos de un gesto (`data`): esquema, unidades, validación, compatibilidad TypeScript/C++ y ejemplos. | Formato de gesto |
 | `synchronization.md` | Semántica transaccional de sincronización, staging, commit, abort, persistencia atómica y recuperación. | Sincronización y persistencia |
 
 ## Documentos operativos
@@ -43,7 +43,7 @@ El siguiente se creará cuando sea necesario:
 
 ## Decisiones ya cerradas (no requieren nuevos documentos)
 
-- Firmware: **MicroPython** en ESP32.
+- Firmware: **C++ (PlatformIO / `esp32dev`)** en ESP32 (migrado desde MicroPython; >200 KB de RAM libre).
 - Backend: **Node.js + Express + TypeScript** con SQLite local o PostgreSQL. Ver [persistencia de Fase 3](persistence.md).
 - Frontend: **React + Vite + TypeScript**.
 - Comunicación: **Web Serial API** (único propietario del puerto serie en modo USB) y transporte opcional **Wi-Fi relay saliente (`wss://`)** a través del backend (`/ws/web` y `/ws/device`).
@@ -53,7 +53,7 @@ El siguiente se creará cuando sea necesario:
 - Estados oficiales: `INITIALIZING`, `CALIBRATING`, `IDLE`, `CAPTURING`, `SYNCING`, `ERROR`.
 - Formato de gesto `data.version = 1`: 7 dimensiones, `samples`, `summary.min/max/mean`, `sampleCount`, `captureDurationMs`, `samplingPeriodMs`.
 - `audioTrack`: rango 1–50, independiente de `gesture.id`, asignación first-fit, estable mientras exista el gesto y reutilizable después de eliminarlo.
-- Audio: `apps/api` genera o prepara los MP3; el navegador los convierte a WAV PCM mono 16 kHz 16 bits y los transfiere con los comandos `audio.*` (`docs/audio-transfer.md`); el firmware reproduce `/mitten_audio/audio/{audioTrack:04d}.wav` desde microSD SPI mediante MAX98357A por I²S (validación física en placa pendiente; DFPlayer retirado). Véase el [plan de migración](firmware-audio-migration.md).
+- Audio: `apps/api` genera o prepara los MP3; el navegador los convierte a WAV PCM mono 16 kHz 16 bits y los transfiere en bloques de 3072 B con los comandos `audio.*` (`docs/audio-transfer.md`); el firmware reproduce `/mitten_audio/audio/{audioTrack:04d}.wav` desde microSD SPI mediante MAX98357A por I²S (`-6 dB`, drenado DMA limpio, validado en placa real; DFPlayer retirado). Véase [firmware-audio-migration.md](firmware-audio-migration.md).
 - Algoritmo de reconocimiento inicial: **baseline de V1** (distancia normalizada a centro/rango); mejoras futuras no bloquean desarrollo.
 - Datos de gestos V1: **solo prueba**; no se migran a V2; se recapturan en formato V2.
 - Repositorio `mittenv1/`: **histórico independiente**; `v2/` es repositorio activo.

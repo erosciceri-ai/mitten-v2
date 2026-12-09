@@ -2,7 +2,7 @@
 
 ## 1. Propósito
 
-Este documento define la estrategia de persistencia local de gestos en el ESP32 (MicroPython), incluyendo:
+Este documento define la estrategia de persistencia local de gestos en el ESP32 (C++ / LittleFS), incluyendo:
 
 - Formato del perfil activo (`gestures.json`).
 - Staging transaccional durante `sync.begin → sync.gesture × N → sync.commit/abort`.
@@ -73,7 +73,7 @@ Los valores de `audioTrack` pertenecen a la biblioteca del perfil sincronizado. 
 
 ### 4.1 Formato (NDJSON)
 
-El staging se escribe **incrementalmente**, una línea por gesto, para minimizar uso de RAM (heap MicroPython).
+El staging se escribe **incrementalmente**, una línea por gesto, para minimizar picos de uso de RAM durante la sincronización.
 
 ```
 {"version":1,"profileId":"profile-42","profileRevision":"rev-7","expectedGestureCount":2}
@@ -190,7 +190,7 @@ Antes de escribir nada, el firmware DEBE verificar:
 
 La activación final debe reemplazar lógicamente el perfil anterior por `gestures.json.tmp` sin exponer un perfil parcial como válido.
 
-La implementación concreta de esta promoción debe verificarse sobre la versión de MicroPython y LittleFS utilizada por MITTEN.
+La implementación concreta de esta promoción está implementada en C++ sobre `LittleFS` en `firmware/esp32/lib/mitten_core/`.
 
 Conceptualmente:
 
@@ -220,8 +220,7 @@ La implementación conserva el perfil anterior como `gestures.json.bak` mientras
 y valida el nuevo archivo. Si la promoción falla, restaura el backup; si también falla
 esa restauración, conserva el backup recuperable. En boot, un principal válido tiene
 prioridad; sin principal válido se recupera primero el backup y después el `.tmp`.
-El backup sólo se elimina cuando existe un principal válido. Las pruebas con fallos
-inyectados en CPython no sustituyen la validación de durabilidad en MicroPython/LittleFS.
+El backup sólo se elimina cuando existe un principal válido. Las pruebas unitarias nativas (`Unity`) validan la recuperación ante corrupción y la limpieza automática de pistas obsoletas al confirmar el commit.
 
 ### 5.4 Respuesta y evento
 
@@ -323,11 +322,11 @@ def load_active_profile():
 La semántica externa exacta de estos errores y sus responses pertenece a `docs/protocol.md`. Este documento únicamente describe cómo afectan a la persistencia y al estado interno de la sincronización.
 ---
 
-## 9. Consideraciones de implementación (MicroPython)
+## 9. Consideraciones de implementación (C++ / LittleFS)
 
 - **FS**: Usar **LittleFS** (no FAT) en la flash del ESP32 para garantizar atomicidad de `rename` y resistencia a corrupción por power-loss.
-- **RAM**: El staging incremental evita mantener simultáneamente toda la biblioteca en memoria. Durante `SYNCING` solo se conservan metadatos de la transacción, contadores, conjuntos de IDs y `audioTrack` recibidos y el buffer necesario para procesar una línea.
-- **Validación**: Reutilizar validadores de `data` equivalentes a `packages/contracts` (implementación nativa MicroPython).
+- **RAM**: El staging incremental evita mantener duplicados innecesarios durante `SYNCING`, conservando en C++ más de 200 KB de heap libre.
+- **Validación**: Reutilizar validadores de `data` equivalentes a `packages/contracts` en `firmware/esp32/lib/mitten_core/`.
 - **Logging**: Usar evento `diagnostic.log` (opcional) para tracing de recovery, staging, commit.
 - **Tests**: verificar con fixtures:
   - `gestures.json` válido → carga correcta.

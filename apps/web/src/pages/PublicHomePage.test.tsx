@@ -28,6 +28,12 @@ describe('PublicHomePage', () => {
     expect(screen.getByText('Voces directas a la microSD')).toBeTruthy();
     expect(screen.getByText('¿Cómo se cargan las voces en la microSD del guante?')).toBeTruthy();
     expect(screen.getByText('No. MITTEN V2.1 es un prototipo funcional educativo. Su efectividad clínica todavía no fue establecida.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Cómo usar MITTEN paso a paso.' })).toBeTruthy();
+    expect(screen.getByText('C++ (PlatformIO) + Protocolo V2')).toBeTruthy();
+    expect(screen.queryByText('MicroPython + Protocolo V2')).toBeNull();
+    expect(screen.getByText('Ver mapa completo de componentes y pines del ESP32')).toBeTruthy();
+    expect(screen.getByText('GPIO 36, 34, 35, 32, 33')).toBeTruthy();
+    expect(screen.getByText('¿Cómo vinculo el guante a mi Wi-Fi por primera vez o si cambio de red?')).toBeTruthy();
   });
 
   it('runs the conceptual sensor-to-audio demonstration', () => {

@@ -14,8 +14,8 @@ La aplicación web se comunica con el ESP32 mediante el transporte por defecto *
 
 - 5 sensores flex para medir la flexión de los dedos
 - MPU6050 para orientación y movimiento de la mano
-- ESP32 con MicroPython como firmware
-- MicroSD por SPI y MAX98357A por I²S para reproducción WAV autónoma (implementado en software; validación física pendiente)
+- ESP32 con firmware nativo en **C++ (PlatformIO)** (>200 KB RAM libre, hasta 50 gestos)
+- MicroSD por SPI y MAX98357A por I²S para reproducción WAV autónoma (16 kHz mono a `-6 dB`, validado en placa real)
 - Carga de audio desde el navegador (`audio.*` con conversión MP3→WAV) y portal de provisión Wi-Fi
 - Aplicación web (React + Vite + TypeScript)
 - API backend (Node.js + Express + TypeScript + SQLite/PostgreSQL), TTS y relay WebSocket (`/ws/web`, `/ws/device`)
@@ -29,7 +29,7 @@ mitten/
 │   ├── web/           # React + Vite + TypeScript
 │   └── api/           # Node.js + Express + TypeScript + SQLite / PostgreSQL
 ├── firmware/
-│   └── esp32/         # MicroPython
+│   └── esp32/         # C++ (PlatformIO) + tests Unity
 ├── packages/
 │   └── contracts/      # Implementación compartida de tipos, contratos y validaciones
 ├── tools/
@@ -60,10 +60,10 @@ mitten/
 
 MITTEN V2.1 puede demostrarse por software sin el guante físico:
 
-- La portada pública explica el objetivo, alcance, hardware, software y recorrido del gesto.
-- La aplicación permite registro, autenticación, biblioteca de gestos, captura y sincronización.
+- La portada pública explica el objetivo, alcance, hardware, software, guía paso a paso de puesta en marcha, migración a C++ y recorrido del gesto.
+- La aplicación permite registro, autenticación, biblioteca de gestos, captura, carga directa de WAV al guante y sincronización.
 - La suite integral recorre registro, captura simulada, persistencia, sincronización, reinicio,
-  reconocimiento y solicitud de la pista WAV correspondiente del reproductor SPI/I²S. El [plan de migración](docs/firmware-audio-migration.md) y [`docs/audio-transfer.md`](docs/audio-transfer.md) describen la arquitectura de audio y la validación física pendiente.
+  reconocimiento y solicitud de la pista WAV correspondiente del reproductor SPI/I²S. El [plan de migración](docs/firmware-audio-migration.md) y [`docs/audio-transfer.md`](docs/audio-transfer.md) describen la arquitectura de audio y su verificación.
 
 El simulador oficial usa NDJSON por `stdin/stdout`. No se conecta directamente a la interfaz web
 ni reemplaza Web Serial. La demostración conceptual de la portada tampoco mide precisión real.
@@ -74,7 +74,7 @@ ni reemplaza Web Serial. La demostración conceptual de la portada tampoco mide 
 
 - Node.js >= 20.17.0
 - npm
-- Python 3 con `pytest`, para las pruebas del firmware
+- PlatformIO (`pio`), para compilar y probar el firmware C++ del ESP32
 
 ### Instalación
 
@@ -130,7 +130,8 @@ puede requerir HTTPS fuera de `localhost`.
 ```bash
 npm test          # Contratos, API, web y simulador
 npm run build     # Compilar todos los workspaces
-python -B -m pytest firmware/esp32/tests -q -p no:cacheprovider
+pio test -d firmware/esp32 -e native -v   # Pruebas unitarias C++ del firmware
+pio run -d firmware/esp32 -e esp32dev     # Compilación del firmware para ESP32
 npm run simulator # Iniciar el simulador CLI después de compilar
 npm run test:e2e   # Recorrido completo de navegador con simulador y MP3 fixture
 ```

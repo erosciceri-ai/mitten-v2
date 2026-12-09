@@ -83,7 +83,8 @@ export function PrivacyPage() {
 
           <section>
             <h2>5. Comunicación con el guante</h2>
-            <p>Web Serial conecta el navegador directamente con el ESP32. El puerto no pertenece al backend ni a Google. Cuando decidís guardar una captura, sus muestras pasan a formar parte de tu biblioteca en la API; cuando sincronizás, el perfil se copia al almacenamiento local del guante.</p>
+            <p>En el modo principal (Guante por Wi-Fi), la web y el ESP32 intercambian mensajes a través de un relay WebSocket autenticado con un código de vinculación de un solo uso únicamente durante la configuración y la carga de audio.</p>
+            <p>Web Serial conecta el navegador directamente con el ESP32. El puerto no pertenece al backend ni a Google. Cuando decidís guardar una captura, sus muestras pasan a formar parte de tu biblioteca en la API; cuando sincronizás, el perfil y las pistas WAV se copian al almacenamiento local del guante para funcionar sin Internet.</p>
           </section>
 
           <section>

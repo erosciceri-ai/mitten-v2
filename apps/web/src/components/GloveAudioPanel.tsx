@@ -1,5 +1,6 @@
 import { Send, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { uploadAllGestureAudio, type GestureAudioTarget, type GloveAudioDeps, type GloveAudioPhase } from '../audio/uploadGestureAudio';
 import { useDevice } from '../context/DeviceContext';
 import { getGestureAudioBlob, getGestureAudioInfo, getGestures } from '../services/api';
@@ -18,6 +19,7 @@ interface GloveAudioPanelProps {
   isLoadingLibrary?: boolean;
   libraryError?: string | null;
   onLibraryRefresh?: () => Promise<void> | void;
+  onGloveTracksChange?: (tracks: Map<number, number>) => void;
 }
 
 interface Row extends GestureAudioTarget {
@@ -40,7 +42,9 @@ export function GloveAudioPanel({
   isLoadingLibrary = false,
   libraryError = null,
   onLibraryRefresh,
+  onGloveTracksChange,
 }: GloveAudioPanelProps = {}) {
+  const inRouter = useInRouterContext();
   const { isConnected, firmwareState, uploadAudio, getAudioStatus } = useDevice();
   const [rows, setRows] = useState<Row[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -72,15 +76,18 @@ export function GloveAudioPanel({
       }
       let onGlove = new Map<number, number>();
       let statusError: string | null = null;
+      let statusOk = false;
       try {
         const status = await getAudioStatus();
         onGlove = new Map(status.tracks.map((track) => [track.audioTrack, track.sizeBytes]));
+        statusOk = true;
       } catch (error) {
         statusError = (error as { code?: string }).code === 'UNKNOWN_COMMAND'
           ? 'Este firmware todavía no admite la carga de audio. Actualizalo para usar esta función.'
           : error instanceof Error ? error.message : 'No se pudo consultar la microSD del guante.';
       }
       if (!isMounted.current) return;
+      if (statusOk) onGloveTracksChange?.(onGlove);
       setRows(
         preloadedLibrary.gestures.map((gesture) => ({
           id: gesture.id,
@@ -102,15 +109,18 @@ export function GloveAudioPanel({
     const infos = await Promise.allSettled(gestures.map((gesture) => getGestureAudioInfo(gesture.id)));
     let onGlove = new Map<number, number>();
     let statusError: string | null = null;
+    let statusOk = false;
     try {
       const status = await getAudioStatus();
       onGlove = new Map(status.tracks.map((track) => [track.audioTrack, track.sizeBytes]));
+      statusOk = true;
     } catch (error) {
       statusError = (error as { code?: string }).code === 'UNKNOWN_COMMAND'
         ? 'Este firmware todavía no admite la carga de audio. Actualizalo para usar esta función.'
         : error instanceof Error ? error.message : 'No se pudo consultar la microSD del guante.';
     }
     if (!isMounted.current) return;
+    if (statusOk) onGloveTracksChange?.(onGlove);
     setRows(
       gestures.map((gesture, index) => {
         const info = infos[index];
@@ -128,7 +138,7 @@ export function GloveAudioPanel({
       }),
     );
     if (statusError) setMessage({ tone: 'warning', text: statusError });
-  }, [getAudioStatus, preloadedLibrary]);
+  }, [getAudioStatus, onGloveTracksChange, preloadedLibrary]);
 
   useEffect(() => {
     if (!isConnected) return;
@@ -205,7 +215,7 @@ export function GloveAudioPanel({
         <div>
           <h2 id="glove-audio-title" className="text-lg font-bold text-text">Audio en el guante</h2>
           <p className="mt-1 text-sm text-text-muted">
-            Cada frase se convierte a WAV en tu navegador y se guarda en la microSD de MITTEN. Mientras se envía, el guante no reconoce gestos.
+            Cada frase se convierte a WAV 16 kHz en tu navegador y se guarda en la microSD de MITTEN sin sacar la tarjeta. Si regeneraste una voz ya cargada, tocá <strong>Reenviar</strong>; al sincronizar gestos eliminados, las pistas viejas se borran solas.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -252,6 +262,11 @@ export function GloveAudioPanel({
                   <StatusBadge tone={row.gloveBytes === null ? 'neutral' : 'success'}>
                     {row.gloveBytes === null ? 'No está en el guante' : `En el guante · ${kib(row.gloveBytes)}`}
                   </StatusBadge>
+                  {!row.hasMp3 && inRouter ? (
+                    <Link to={`/gestures/${row.id}`} className="text-xs font-semibold text-primary-text hover:underline">
+                      Generar voz →
+                    </Link>
+                  ) : null}
                 </div>
                 {row.phase ? (
                   <div className="mt-2">

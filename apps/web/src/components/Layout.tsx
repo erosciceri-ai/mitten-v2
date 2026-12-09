@@ -135,6 +135,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-3 px-4 text-sm text-text-muted sm:flex-row sm:items-center sm:px-5">
           <span>Configurá el perfil. MITTEN se comunica de forma autónoma después de sincronizar.</span>
           <div className="flex flex-wrap items-center gap-4">
+            <Link to="/#paso-a-paso" className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">
+              Cómo usar MITTEN
+            </Link>
             <Link to="/privacidad" className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">
               Privacidad
             </Link>

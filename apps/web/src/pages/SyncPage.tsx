@@ -273,7 +273,7 @@ export function SyncPage() {
       <section className="app-panel p-5" aria-labelledby="audio-sync-title">
         <h2 id="audio-sync-title" className="text-lg font-bold text-text">Audio para el uso autónomo</h2>
         <p className="text-sm text-text-muted mt-2">
-          La sincronización transfiere gestos y números de pista. Para cargar las voces a la microSD del guante, usá «Enviar» desde el panel Audio en el guante en el Panel (convierte los MP3 a WAV automáticamente). También podés descargar un respaldo ZIP con los MP3 generados.
+          La sincronización guarda tus gestos en la memoria interna (LittleFS) del ESP32 y borra automáticamente pistas viejas de gestos eliminados o reasignados. Después de sincronizar, enviá las voces a la microSD desde el panel «Audio en el guante» en el Panel (convierte los MP3 a WAV 16 kHz automáticamente), o descargá un respaldo ZIP.
         </p>
         {missingAudio.length > 0 ? (
           <Notice tone="warning" title="Faltan MP3 para completar el uso autónomo" className="mt-4">

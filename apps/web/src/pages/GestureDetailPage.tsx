@@ -411,6 +411,20 @@ export function GestureDetailPage() {
                 </a>
               </div>
             ) : null}
+            {audioInfo?.filePath ? (
+              <div className="mt-3 rounded-lg border border-border bg-mist/70 p-3 text-xs text-text-muted space-y-2">
+                <p className="font-semibold text-text">¿Qué sigue?</p>
+                <p>Si ya terminaste tus gestos, sincronizá el perfil y luego enviá las voces desde «Audio en el guante» en el Panel.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button asChild variant="outline" size="xs">
+                    <Link to="/gestures/new">Enseñar otro gesto</Link>
+                  </Button>
+                  <Button asChild size="xs">
+                    <Link to="/sync">Transferir al guante</Link>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
         </section>
       </div>
