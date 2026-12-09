@@ -1,3 +1,4 @@
+import { Check, Eye, EyeOff } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +16,8 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -111,37 +114,68 @@ export function RegisterPage() {
               id="register-password"
               label="Contraseña"
               error={errors.password}
-              helpText="Usá al menos 8 caracteres."
+              helpText={
+                password.length >= 8 ? (
+                  <span className="inline-flex items-center gap-1 text-success">
+                    <Check className="size-3.5" aria-hidden="true" />
+                    Longitud válida (8+ caracteres).
+                  </span>
+                ) : (
+                  'Usá al menos 8 caracteres.'
+                )
+              }
             >
-              <input
-                id="register-password"
-                name="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="app-field"
-                placeholder="Mínimo 8 caracteres"
-                disabled={isSubmitting}
-                autoComplete="new-password"
-                aria-invalid={Boolean(errors.password)}
-                aria-describedby={errors.password ? 'register-password-error' : 'register-password-help'}
-              />
+              <div className="relative">
+                <input
+                  id="register-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="app-field app-field-password"
+                  placeholder="Mínimo 8 caracteres"
+                  disabled={isSubmitting}
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(errors.password)}
+                  aria-describedby={errors.password ? 'register-password-error' : 'register-password-help'}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={isSubmitting}
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                  className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-text-muted transition-colors hover:bg-mist hover:text-text"
+                >
+                  {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                </button>
+              </div>
             </FormField>
 
             <FormField id="register-confirm" label="Confirmar contraseña" error={errors.confirmPassword}>
-              <input
-                id="register-confirm"
-                name="confirmPassword"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="app-field"
-                placeholder="Repetí la contraseña"
-                disabled={isSubmitting}
-                autoComplete="new-password"
-                aria-invalid={Boolean(errors.confirmPassword)}
-                aria-describedby={errors.confirmPassword ? 'register-confirm-error' : undefined}
-              />
+              <div className="relative">
+                <input
+                  id="register-confirm"
+                  name="confirmPassword"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="app-field app-field-password"
+                  placeholder="Repetí la contraseña"
+                  disabled={isSubmitting}
+                  autoComplete="new-password"
+                  aria-invalid={Boolean(errors.confirmPassword)}
+                  aria-describedby={errors.confirmPassword ? 'register-confirm-error' : undefined}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  disabled={isSubmitting}
+                  aria-label={showConfirmPassword ? 'Ocultar confirmación de contraseña' : 'Mostrar confirmación de contraseña'}
+                  className="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-md text-text-muted transition-colors hover:bg-mist hover:text-text"
+                >
+                  {showConfirmPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                </button>
+              </div>
             </FormField>
 
             <Button

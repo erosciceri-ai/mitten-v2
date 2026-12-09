@@ -36,4 +36,6 @@
   --color-border-strong: #38506f;
   --color-syncing: #38e4ee;
   --color-syncing-light: #0d2b38;
+  --mitten-specular: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --mitten-card-glow: 0 20px 55px rgb(0 0 0 / 0.34);
 }

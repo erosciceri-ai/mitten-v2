@@ -1,5 +1,23 @@
-import { Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  ArrowRight,
+  ArrowUp,
+  BookOpen,
+  CheckCircle2,
+  FlaskConical,
+  Hand,
+  HardDriveUpload,
+  Info,
+  KeyRound,
+  Menu,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Usb,
+  Volume2,
+  Wifi,
+  X,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { ContactComposer } from '../components/ContactComposer';
@@ -29,36 +47,42 @@ const processSteps = [
 const setupSteps = [
   {
     number: '01',
+    icon: Wifi,
     title: 'Encendé el guante y abrí su red Wi-Fi',
     text: 'Si el guante todavía no tiene Wi-Fi guardado, crea la red MITTEN-XXXX (contraseña mitten1234) y abre http://192.168.4.1. Para cambiar de red o cuenta más adelante, mantené presionado el botón BOOT del ESP32 durante 3 segundos.',
     badge: 'Red MITTEN-XXXX · BOOT 3s',
   },
   {
     number: '02',
+    icon: KeyRound,
     title: 'Vinculá el guante con tu cuenta',
     text: 'Ingresá al Panel de la aplicación y tocá «Generar código de vinculación» (6 dígitos válidos por 10 minutos). En el portal del guante elegí tu Wi-Fi de 2,4 GHz, poné tu contraseña y pegá ese código.',
     badge: 'Wi-Fi 2,4 GHz + código',
   },
   {
     number: '03',
+    icon: Hand,
     title: 'Conectá y enseñá tus gestos',
     text: 'Tocá «Conectar por Wi-Fi» (o usá USB / Modo demostración). Entrá a Gestos → Nuevo gesto, tocá «Iniciar captura», sostené la postura ~1,2 segundos (50 muestras) y escribí la frase hablada.',
     badge: '50 muestras · 7 dimensiones',
   },
   {
     number: '04',
+    icon: Volume2,
     title: 'Generá la voz hablada (TTS)',
     text: 'En la ficha del gesto recién guardado, tocá «Generar audio» para crear su frase de voz en español y escuchala al instante desde la web.',
     badge: 'Síntesis TTS',
   },
   {
     number: '05',
+    icon: RefreshCw,
     title: 'Sincronizá tu perfil en el ESP32',
     text: 'Andá a Sincronizar para guardar tu biblioteca completa en la memoria interna del guante (LittleFS). Al hacerlo, el firmware limpia automáticamente las pistas viejas de gestos borrados.',
     badge: 'Hasta 50 gestos locales',
   },
   {
     number: '06',
+    icon: HardDriveUpload,
     title: 'Subí las voces a la microSD y usalo sin PC',
     text: 'En el Panel («Audio en el guante»), tocá «Enviar los que faltan». Tu navegador convierte cada MP3 a WAV y lo sube en bloques rápidos de 3 KB (~7–9 s) sin sacar la tarjeta. ¡Listo para usar sin computadora ni Internet!',
     badge: 'Uso 100% autónomo',
@@ -79,20 +103,35 @@ const connectionModes = [
     name: 'Guante por Wi-Fi',
     tag: 'Principal',
     tone: 'primary' as const,
+    icon: Wifi,
+    recommended: true,
     text: 'Modo recomendado para el uso diario. Se vincula a tu cuenta con un código de un solo uso y funciona desde celular o computadora en cualquier navegador moderno.',
   },
   {
     name: 'Guante por USB',
     tag: 'Respaldo local',
     tone: 'neutral' as const,
+    icon: Usb,
+    recommended: false,
     text: 'Conexión directa por cable mediante Web Serial en Chrome o Edge de escritorio. Útil en aulas, ferias o entornos sin Wi-Fi 2.4 GHz ni acceso a Internet.',
   },
   {
     name: 'Modo demostración',
     tag: 'Sin hardware',
     tone: 'warning' as const,
+    icon: FlaskConical,
+    recommended: false,
     text: 'Simulador integrado del ESP32 con el mismo protocolo V2 para probar captura, sincronización, carga de audio y reconocimiento sin placa física.',
   },
+];
+
+const capabilityItems = [
+  { icon: BookOpen, title: 'Biblioteca personal', text: 'Creá, editá, buscá y eliminá gestos propios.' },
+  { icon: Hand, title: 'Captura guiada', text: 'Registrá el movimiento directamente desde el guante por Wi-Fi o USB.' },
+  { icon: Volume2, title: 'Voces directas a la microSD', text: 'Generá frases por TTS, convertilas a WAV en tu navegador y subilas al guante sin retirar la tarjeta (con respaldo ZIP).' },
+  { icon: RefreshCw, title: 'Sincronización segura', text: 'Reemplaza el perfil completo de forma transaccional sin perder el anterior ante un fallo.' },
+  { icon: KeyRound, title: 'Guantes vinculados por cuenta', text: 'Vinculá el guante por Wi-Fi con códigos de un solo uso y revocá el acceso cuando quieras desde tu cuenta.' },
+  { icon: Sparkles, title: 'Simulador integrado', text: 'Ensayá todo el recorrido en Modo demostración antes de conectar un guante físico.' },
 ];
 
 const faqs = [
@@ -144,36 +183,57 @@ function HeroSystemDiagram() {
       <svg className="hero-system__art" viewBox="0 0 520 430" role="img" aria-labelledby="hero-diagram-title hero-diagram-description">
         <title id="hero-diagram-title">Cómo MITTEN convierte un gesto en audio</title>
         <desc id="hero-diagram-description">Una mano equipada con sensores envía datos al ESP32, que activa una pista de audio.</desc>
-        <path className="hero-system__orbit" d="M71 320C154 369 277 377 376 318C446 276 475 193 437 120" />
-        <circle className="hero-system__signal" cx="71" cy="320" r="7" />
+        <path id="hero-orbit-path" className="hero-system__orbit" d="M71 320C154 369 277 377 376 318C446 276 475 193 437 120" />
+        <path id="hero-conn-1" className="hero-system__connector" d="M262 163C307 151 321 104 355 101" />
+        <path id="hero-conn-2" className="hero-system__connector" d="M262 217C314 217 318 213 355 213" />
+        <path id="hero-conn-3" className="hero-system__connector" d="M251 280C303 294 316 326 355 326" />
+
+        <circle className="hero-system__signal" r="5.5">
+          <animateMotion dur="4.2s" repeatCount="indefinite" rotate="auto">
+            <mpath href="#hero-orbit-path" />
+          </animateMotion>
+        </circle>
+        <circle className="hero-system__signal" r="4">
+          <animateMotion dur="2.6s" repeatCount="indefinite">
+            <mpath href="#hero-conn-1" />
+          </animateMotion>
+        </circle>
+        <circle className="hero-system__signal" r="4">
+          <animateMotion dur="2.6s" begin="0.8s" repeatCount="indefinite">
+            <mpath href="#hero-conn-2" />
+          </animateMotion>
+        </circle>
+        <circle className="hero-system__signal" r="4">
+          <animateMotion dur="2.6s" begin="1.6s" repeatCount="indefinite">
+            <mpath href="#hero-conn-3" />
+          </animateMotion>
+        </circle>
 
         <g className="hero-system__brand">
           <image href="/brand/06_isotipo_gradiente.svg" x="82" y="126" width="190" height="173" />
         </g>
 
         <g className="hero-system__node" transform="translate(355 64)">
-          <rect width="116" height="72" rx="18" />
-          <text x="58" y="32">7 dimensiones</text>
-          <text x="58" y="52">capturadas</text>
+          <rect width="122" height="72" rx="16" />
+          <text x="61" y="32">7 dimensiones</text>
+          <text x="61" y="52">capturadas</text>
         </g>
         <g className="hero-system__node" transform="translate(355 177)">
-          <rect width="116" height="72" rx="18" />
-          <text x="58" y="32">ESP32</text>
-          <text x="58" y="52">reconoce</text>
+          <rect width="122" height="72" rx="16" />
+          <text x="61" y="32">ESP32</text>
+          <text x="61" y="52">reconoce</text>
         </g>
         <g className="hero-system__node hero-system__node--audio" transform="translate(355 290)">
-          <rect width="116" height="72" rx="18" />
-          <text x="58" y="32">Audio I²S</text>
-          <text x="58" y="52">reproduce</text>
+          <rect width="122" height="72" rx="16" />
+          <text x="61" y="32">Audio I²S</text>
+          <text x="61" y="52">reproduce</text>
         </g>
-
-        <path className="hero-system__connector" d="M262 163C307 151 321 104 355 101" />
-        <path className="hero-system__connector" d="M262 217C314 217 318 213 355 213" />
-        <path className="hero-system__connector" d="M251 280C303 294 316 326 355 326" />
       </svg>
-      <div className="hero-system__caption">
-        <span className="status-dot" aria-hidden="true" />
-        Procesamiento local después de sincronizar
+      <div className="flex justify-center sm:justify-end">
+        <div className="hero-system__caption">
+          <span className="status-dot" aria-hidden="true" />
+          Procesamiento local después de sincronizar
+        </div>
       </div>
     </div>
   );
@@ -182,10 +242,45 @@ function HeroSystemDiagram() {
 export function PublicHomePage() {
   const auth = useOptionalAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>('');
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const browserReady = isWebSerialSupported();
   const isAuthenticated = Boolean(auth?.isAuthenticated);
   const appPath = isAuthenticated ? '/app' : '/login';
   const appActionLabel = isAuthenticated ? 'Ir al panel' : 'Abrir la aplicación';
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowBackToTop(window.scrollY > 640);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') return undefined;
+    const ids = sectionLinks.map((item) => item.href.slice(1));
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (elements.length === 0) return undefined;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (visible?.target.id) {
+          setActiveSection(`#${visible.target.id}`);
+        }
+      },
+      { rootMargin: '-25% 0px -55% 0px', threshold: [0.1, 0.35, 0.6] },
+    );
+
+    elements.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div className="public-site">
@@ -196,7 +291,13 @@ export function PublicHomePage() {
           <BrandMark />
           <nav className="public-nav" aria-label="Navegación del proyecto">
             {sectionLinks.map((item) => (
-              <a key={item.href} href={item.href}>{item.label}</a>
+              <a
+                key={item.href}
+                href={item.href}
+                className={activeSection === item.href ? 'is-active' : undefined}
+              >
+                {item.label}
+              </a>
             ))}
           </nav>
           <div className="flex items-center gap-2">
@@ -247,13 +348,19 @@ export function PublicHomePage() {
               <p className="hero-lead">MITTEN es un guante inteligente de comunicación que reconoce gestos configurados y reproduce sus mensajes de voz sin depender de una computadora durante el uso cotidiano.</p>
               <div className="hero-actions">
                 <Button asChild size="lg">
-                  <a href="#funcionamiento">Descubrir MITTEN</a>
+                  <Link to={appPath}>
+                    {isAuthenticated ? 'Ir al panel' : 'Configurar mi guante'}
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
                 </Button>
                 <Button asChild variant="outline" size="lg">
-                  <Link to={appPath}>{isAuthenticated ? 'Ir al panel' : 'Configurar mi guante'}</Link>
+                  <a href="#funcionamiento">Descubrir MITTEN</a>
                 </Button>
               </div>
-              <p className="hero-note">Prototipo funcional educativo · MITTEN V2.1</p>
+              <p className="hero-note">
+                <span className="status-dot" aria-hidden="true" />
+                Prototipo funcional educativo · MITTEN V2.1
+              </p>
             </div>
             <HeroSystemDiagram />
           </div>
@@ -265,7 +372,7 @@ export function PublicHomePage() {
           </div>
           <div className="public-container browser-check" role="status">
             <span className={`browser-check__icon ${browserReady ? 'browser-check__icon--ready' : ''}`} aria-hidden="true">
-              {browserReady ? '✓' : 'i'}
+              {browserReady ? <CheckCircle2 className="size-4" /> : <Info className="size-4" />}
             </span>
             <div>
               <strong>{browserReady ? 'Este navegador admite Wi-Fi y respaldo por USB' : 'Listo para conectar por Wi-Fi · USB requiere navegador compatible'}</strong>
@@ -317,15 +424,25 @@ export function PublicHomePage() {
             </ol>
 
             <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <article className="rounded-2xl border border-border bg-surface p-5">
-                <h3 className="text-base font-bold text-text">Suena una sola vez por postura</h3>
-                <p className="mt-2 text-sm leading-6 text-text-muted">
+              <article className="rounded-2xl border border-border bg-surface p-5 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.05)]">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-light text-signal" aria-hidden="true">
+                    <Volume2 className="size-4" />
+                  </span>
+                  <h3 className="text-base font-bold text-text">Suena una sola vez por postura</h3>
+                </div>
+                <p className="mt-2.5 text-sm leading-6 text-text-muted">
                   Cuando mantenés un gesto, MITTEN reproduce la frase una vez y espera a que relajes la mano o cambies de postura antes de volver a activarse, evitando repeticiones continuas.
                 </p>
               </article>
-              <article className="rounded-2xl border border-border bg-surface p-5">
-                <h3 className="text-base font-bold text-text">Limpieza automática de audios viejos</h3>
-                <p className="mt-2 text-sm leading-6 text-text-muted">
+              <article className="rounded-2xl border border-border bg-surface p-5 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.05)]">
+                <div className="flex items-center gap-2.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-light text-signal" aria-hidden="true">
+                    <ShieldCheck className="size-4" />
+                  </span>
+                  <h3 className="text-base font-bold text-text">Limpieza automática de audios viejos</h3>
+                </div>
+                <p className="mt-2.5 text-sm leading-6 text-text-muted">
                   Al sincronizar tu perfil actualizado, el firmware borra de la microSD las pistas que pertenecían a gestos eliminados o reasignados para que no suene una frase anterior por error.
                 </p>
               </article>
@@ -334,15 +451,35 @@ export function PublicHomePage() {
             <div className="mt-10 border-t border-border pt-8">
               <h3 className="text-lg font-bold text-text">Tres formas de conectar el guante</h3>
               <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
-                {connectionModes.map((mode) => (
-                  <article key={mode.name} className="rounded-2xl border border-border bg-surface p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="text-base font-bold text-text">{mode.name}</h4>
-                      <StatusBadge tone={mode.tone}>{mode.tag}</StatusBadge>
-                    </div>
-                    <p className="mt-2.5 text-sm leading-6 text-text-muted">{mode.text}</p>
-                  </article>
-                ))}
+                {connectionModes.map((mode) => {
+                  const ModeIcon = mode.icon;
+                  return (
+                    <article
+                      key={mode.name}
+                      className={`rounded-2xl border p-5 transition-colors ${
+                        mode.recommended
+                          ? 'border-signal/35 bg-surface-elevated/75 shadow-[inset_0_1px_0_rgb(0_211_221_/_0.12)]'
+                          : 'border-border bg-surface shadow-[inset_0_1px_0_rgb(255_255_255_/_0.04)]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={`grid size-8 shrink-0 place-items-center rounded-lg ${
+                              mode.recommended ? 'bg-primary-light text-signal' : 'bg-mist text-text-muted'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            <ModeIcon className="size-4" />
+                          </span>
+                          <h4 className="text-base font-bold text-text">{mode.name}</h4>
+                        </div>
+                        <StatusBadge tone={mode.tone}>{mode.tag}</StatusBadge>
+                      </div>
+                      <p className="mt-3 text-sm leading-6 text-text-muted">{mode.text}</p>
+                    </article>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -357,17 +494,37 @@ export function PublicHomePage() {
               <p>Configurás tu biblioteca una sola vez desde el navegador. Después podés apagar la computadora y usar el guante de forma totalmente autónoma.</p>
             </div>
             <ol className="guide-steps-grid">
-              {setupSteps.map((step) => (
-                <li key={step.number} className="guide-step-card">
-                  <div className="guide-step-card__head">
-                    <span className="process-number" aria-hidden="true">{step.number}</span>
-                    <span className="guide-step-card__badge">{step.badge}</span>
-                  </div>
-                  <h3>{step.title}</h3>
-                  <p>{step.text}</p>
-                </li>
-              ))}
+              {setupSteps.map((step) => {
+                const StepIcon = step.icon;
+                return (
+                  <li key={step.number} className="guide-step-card">
+                    <div className="guide-step-card__head">
+                      <div className="flex items-center gap-2.5">
+                        <span className="process-number" aria-hidden="true">{step.number}</span>
+                        <StepIcon className="size-4 text-primary-text" aria-hidden="true" />
+                      </div>
+                      <span className="guide-step-card__badge">{step.badge}</span>
+                    </div>
+                    <h3>{step.title}</h3>
+                    <p>{step.text}</p>
+                  </li>
+                );
+              })}
             </ol>
+            <div className="guide-cta-strip">
+              <div>
+                <p className="font-bold text-text">¿Listo para probar el recorrido completo?</p>
+                <p className="mt-1 text-sm text-text-muted">
+                  Podés vincular un guante físico por Wi-Fi o USB, o ensayar ahora mismo en Modo demostración sin hardware.
+                </p>
+              </div>
+              <Button asChild size="lg" className="shrink-0">
+                <Link to={appPath}>
+                  {isAuthenticated ? 'Ir al panel' : 'Empezar ahora'}
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
           </div>
         </section>
 
@@ -418,6 +575,20 @@ export function PublicHomePage() {
                 <p>
                   La primera etapa del firmware funcionaba en MicroPython, pero al sostener Wi-Fi y TLS al mismo tiempo la memoria RAM libre caía a unos ~3 KB. Migrar el código completo a <strong>C++ nativo con PlatformIO</strong> liberó más de <strong>200 KB de RAM</strong>, permitió guardar hasta 50 gestos cómodamente, recibir bloques WebSocket de 3 KB para subir audios en pocos segundos, vaciar el buffer I²S sin cortes al final de cada frase y validar la lógica con pruebas unitarias automatizadas.
                 </p>
+                <div className="evolution-metrics" aria-label="Mejoras técnicas del firmware C++">
+                  <div>
+                    <strong>~3 KB → &gt;200 KB</strong>
+                    <span>RAM libre con Wi-Fi + TLS activos</span>
+                  </div>
+                  <div>
+                    <strong>50 gestos</strong>
+                    <span>Guardados localmente en LittleFS</span>
+                  </div>
+                  <div>
+                    <strong>Bloques de 3 KB</strong>
+                    <span>Carga rápida WAV por WebSocket</span>
+                  </div>
+                </div>
               </div>
               <details className="pinout-details">
                 <summary>Ver mapa completo de componentes y pines del ESP32</summary>
@@ -458,12 +629,18 @@ export function PublicHomePage() {
               </Link>
             </div>
             <ul className="capability-list">
-              <li><strong>Biblioteca personal</strong><span>Creá, editá, buscá y eliminá gestos propios.</span></li>
-              <li><strong>Captura guiada</strong><span>Registrá el movimiento directamente desde el guante por Wi-Fi o USB.</span></li>
-              <li><strong>Voces directas a la microSD</strong><span>Generá frases por TTS, convertilas a WAV en tu navegador y subilas al guante sin retirar la tarjeta (con respaldo ZIP).</span></li>
-              <li><strong>Sincronización segura</strong><span>Reemplaza el perfil completo de forma transaccional sin perder el anterior ante un fallo.</span></li>
-              <li><strong>Guantes vinculados por cuenta</strong><span>Vinculá el guante por Wi-Fi con códigos de un solo uso y revocá el acceso cuando quieras desde tu cuenta.</span></li>
-              <li><strong>Simulador integrado</strong><span>Ensayá todo el recorrido en Modo demostración antes de conectar un guante físico.</span></li>
+              {capabilityItems.map((item) => {
+                const CapIcon = item.icon;
+                return (
+                  <li key={item.title}>
+                    <div className="flex items-start gap-2.5">
+                      <CapIcon className="mt-1 size-4 shrink-0 text-signal" aria-hidden="true" />
+                      <strong>{item.title}</strong>
+                    </div>
+                    <span>{item.text}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </section>
@@ -515,6 +692,17 @@ export function PublicHomePage() {
           </div>
         </div>
       </footer>
+
+      {showBackToTop ? (
+        <button
+          type="button"
+          className="back-to-top"
+          aria-label="Volver arriba"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          <ArrowUp className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   );
 }

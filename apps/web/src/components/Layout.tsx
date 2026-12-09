@@ -46,10 +46,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   key={path}
                   to={path}
                   aria-current={current ? 'page' : undefined}
-                  className={`flex min-h-11 items-center gap-2 rounded-lg px-3.5 text-sm font-semibold transition-colors ${
+                  className={`flex min-h-10 items-center gap-2 rounded-lg border px-3.5 text-sm font-semibold transition-all ${
                     current
-                      ? 'bg-primary-light text-primary-text'
-                      : 'text-text-muted hover:bg-mist hover:text-text'
+                      ? 'border-signal/30 bg-primary-light/90 text-primary-text shadow-[inset_0_1px_0_rgb(255_255_255_/_0.07)]'
+                      : 'border-transparent text-text-muted hover:bg-mist hover:text-text'
                   }`}
                 >
                   <Icon className="size-4" aria-hidden="true" />
@@ -117,12 +117,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 key={path}
                 to={path}
                 aria-current={current ? 'page' : undefined}
-                className={`flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg px-3 text-[0.75rem] font-semibold transition-colors ${
+                className={`relative flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-3 text-[0.75rem] font-semibold transition-all ${
                   current
-                    ? 'bg-primary-light text-primary-text'
-                    : 'text-text-muted hover:bg-mist hover:text-text'
+                    ? 'border-signal/25 bg-primary-light/90 text-primary-text'
+                    : 'border-transparent text-text-muted hover:bg-mist hover:text-text'
                 }`}
               >
+                {current ? (
+                  <span className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-signal" aria-hidden="true" />
+                ) : null}
                 <Icon className="size-[1.15rem]" aria-hidden="true" />
                 {label}
               </Link>

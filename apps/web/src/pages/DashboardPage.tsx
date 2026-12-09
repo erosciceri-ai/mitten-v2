@@ -1,11 +1,11 @@
-import { ArrowRight, Cable, Check, RotateCcw, Unplug } from 'lucide-react';
+import { ArrowRight, Cable, Check, FlaskConical, RotateCcw, Unplug, Usb, Wifi } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { DevicePairingCard } from '../components/DevicePairingCard';
 import { GloveAudioPanel } from '../components/GloveAudioPanel';
 import { useToast } from '../components/ToastContainer';
 import { Button } from '../components/ui/button';
-import { Notice, PageHeader, Panel, StatusBadge } from '../components/ui/mitten-ui';
+import { Notice, PageHeader, Panel, ProgressBar, StatusBadge } from '../components/ui/mitten-ui';
 import { useAuth } from '../context/AuthContext';
 import { useDevice, type DeviceMode } from '../context/DeviceContext';
 import { getGestureAudioInfo, getGestures } from '../services/api';
@@ -238,6 +238,9 @@ export function DashboardPage() {
     },
   ];
 
+  const completedSteps = journey.filter((step) => step.done).length;
+  const activeStepIndex = journey.findIndex((step) => !step.done);
+
   const matchedRecognition = lastRecognition
     ? gestures.find((g) => g.id === lastRecognition.gestureId || g.audioTrack === lastRecognition.audioTrack)
     : null;
@@ -270,8 +273,9 @@ export function DashboardPage() {
               aria-pressed={deviceMode === 'relay'}
               disabled={modeLocked}
               onClick={() => handleModeChange('relay')}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors ${deviceMode === 'relay' ? 'bg-surface-elevated text-signal shadow-sm' : 'text-text-muted hover:text-text'} disabled:opacity-50`}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-all ${deviceMode === 'relay' ? 'bg-surface-elevated text-signal shadow-sm ring-1 ring-signal/30' : 'text-text-muted hover:text-text'} disabled:opacity-50`}
             >
+              <Wifi className="size-4 shrink-0" aria-hidden="true" />
               Guante por Wi-Fi
             </button>
             <button
@@ -279,8 +283,9 @@ export function DashboardPage() {
               aria-pressed={deviceMode === 'hardware'}
               disabled={modeLocked}
               onClick={() => handleModeChange('hardware')}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors ${deviceMode === 'hardware' ? 'bg-surface-elevated text-signal shadow-sm' : 'text-text-muted hover:text-text'} disabled:opacity-50`}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-all ${deviceMode === 'hardware' ? 'bg-surface-elevated text-signal shadow-sm ring-1 ring-signal/30' : 'text-text-muted hover:text-text'} disabled:opacity-50`}
             >
+              <Usb className="size-4 shrink-0" aria-hidden="true" />
               Guante por USB
             </button>
             <button
@@ -288,8 +293,9 @@ export function DashboardPage() {
               aria-pressed={deviceMode === 'demo'}
               disabled={modeLocked}
               onClick={() => handleModeChange('demo')}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors ${deviceMode === 'demo' ? 'bg-surface-elevated text-signal shadow-sm' : 'text-text-muted hover:text-text'} disabled:opacity-50`}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-all ${deviceMode === 'demo' ? 'bg-surface-elevated text-signal shadow-sm ring-1 ring-signal/30' : 'text-text-muted hover:text-text'} disabled:opacity-50`}
             >
+              <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
               Modo demostración
             </button>
           </div>
@@ -366,51 +372,81 @@ export function DashboardPage() {
       </section>
 
       <Panel className="p-5 sm:p-6" aria-labelledby="journey-title">
-        <div className="flex flex-col gap-2 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+        <div className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex-1">
             <h2 id="journey-title" className="text-lg font-bold text-text">Camino al uso autónomo</h2>
             <p className="mt-1 text-sm text-text-muted">Un gesto pasa de tu mano a una frase guardada en el guante.</p>
           </div>
-          {allOnGlove ? (
-            <StatusBadge tone="success">
-              <Check aria-hidden="true" />
-              Listo para usar sin PC
-            </StatusBadge>
-          ) : syncIsComplete ? (
-            <StatusBadge tone="success">
-              <Check aria-hidden="true" />
-              Perfil actualizado
-            </StatusBadge>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="font-mono text-xs font-semibold text-text-muted tabular-nums">
+              {completedSteps} de {journey.length} pasos
+            </span>
+            {allOnGlove ? (
+              <StatusBadge tone="success">
+                <Check aria-hidden="true" />
+                Listo para usar sin PC
+              </StatusBadge>
+            ) : syncIsComplete ? (
+              <StatusBadge tone="success">
+                <Check aria-hidden="true" />
+                Perfil actualizado
+              </StatusBadge>
+            ) : null}
+          </div>
         </div>
-        <ol className="grid grid-cols-1 divide-y divide-border md:grid-cols-5 md:divide-x md:divide-y-0">
-          {journey.map((step, index) => (
-            <li key={step.label} className="flex gap-3 px-2 py-5 md:block md:px-4">
-              <span
-                className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${step.done ? 'bg-success text-background' : 'border border-border bg-mist text-text-muted'}`}
-                aria-hidden="true"
+        <div className="mt-4">
+          <ProgressBar
+            value={completedSteps}
+            max={journey.length}
+            label={`Progreso de configuración: ${completedSteps} de ${journey.length} pasos completados`}
+          />
+        </div>
+        <ol className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-5">
+          {journey.map((step, index) => {
+            const isCurrent = index === activeStepIndex;
+            return (
+              <li
+                key={step.label}
+                className={`flex gap-3 rounded-xl border p-4 transition-colors md:block ${
+                  step.done
+                    ? 'border-success/25 bg-success-light/30'
+                    : isCurrent
+                      ? 'border-signal/40 bg-primary-light/50 shadow-[inset_0_1px_0_rgb(0_211_221_/_0.15)]'
+                      : 'border-border/80 bg-mist/40'
+                }`}
               >
-                {step.done ? <Check className="size-4" /> : index + 1}
-              </span>
-              <div className="md:mt-3">
-                <p className="font-semibold text-text">{step.label}</p>
-                <p className="mt-0.5 text-sm text-text-muted">{step.detail}</p>
-                {step.href && step.linkLabel ? (
-                  step.href.startsWith('#') ? (
-                    <a href={step.href} className="mt-1.5 inline-block text-xs font-semibold text-primary-text hover:underline">
-                      {step.linkLabel} →
-                    </a>
-                  ) : (
-                    <Link to={step.href} className="mt-1.5 inline-block text-xs font-semibold text-primary-text hover:underline">
-                      {step.linkLabel} →
-                    </Link>
-                  )
-                ) : null}
-              </div>
-            </li>
-          ))}
+                <span
+                  className={`grid size-8 shrink-0 place-items-center rounded-full text-sm font-bold ${
+                    step.done
+                      ? 'bg-success text-background'
+                      : isCurrent
+                        ? 'border border-signal bg-primary-light text-signal shadow-[0_0_0_4px_rgb(0_211_221_/_0.14)]'
+                        : 'border border-border bg-mist text-text-muted'
+                  }`}
+                  aria-hidden="true"
+                >
+                  {step.done ? <Check className="size-4" /> : index + 1}
+                </span>
+                <div className="min-w-0 md:mt-3">
+                  <p className="font-semibold text-text">{step.label}</p>
+                  <p className="mt-0.5 text-sm text-text-muted">{step.detail}</p>
+                  {step.href && step.linkLabel ? (
+                    step.href.startsWith('#') ? (
+                      <a href={step.href} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-text hover:underline">
+                        {step.linkLabel} →
+                      </a>
+                    ) : (
+                      <Link to={step.href} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary-text hover:underline">
+                        {step.linkLabel} →
+                      </Link>
+                    )
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
         </ol>
-        <Notice tone="warning" title="Antes de usar MITTEN de forma autónoma">
+        <Notice tone="warning" title="Antes de usar MITTEN de forma autónoma" className="mt-5">
           Primero sincronizá el perfil para guardar los movimientos en el ESP32 y después enviá las pistas WAV desde «Audio en el guante» hacia <code className="font-mono">/mitten_audio/audio/NNNN.wav</code> en la microSD.
         </Notice>
       </Panel>

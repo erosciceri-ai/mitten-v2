@@ -93,21 +93,21 @@ export function DevicePairingCard() {
 
         <div className="flex min-h-11 flex-wrap items-center gap-3">
           {isActive ? (
-            <>
+            <div className="pairing-code-box flex-wrap">
               <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-text-muted">
                 <span>
                   Código:{' '}
-                  <span data-testid="pairing-code" className="font-mono text-2xl font-bold tracking-[0.25em] text-text tabular-nums">
+                  <span data-testid="pairing-code" className="font-mono text-2xl font-bold tracking-[0.25em] text-signal tabular-nums">
                     {code}
                   </span>
                 </span>
-                <span className="tabular-nums">vence en {formatCountdown(remaining)}</span>
+                <span className="font-mono text-xs tabular-nums">vence en {formatCountdown(remaining)}</span>
               </p>
               <Button type="button" variant="outline" size="sm" onClick={() => void handleCopy()}>
                 {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
                 {copied ? 'Copiado' : 'Copiar código'}
               </Button>
-            </>
+            </div>
           ) : isExpired ? (
             <p className="text-sm text-warning" role="status" aria-live="polite">
               El código venció. Generá uno nuevo.

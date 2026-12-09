@@ -32,8 +32,8 @@ const csp = [
   // wss:// aparte: un origen https:// del CSP no autoriza el WebSocket del relay del guante (/ws/web).
   `connect-src 'self' ${apiUrl.origin} wss://${apiUrl.host}` + (google ? ' https://accounts.google.com/gsi/' : ''),
   google ? 'frame-src https://accounts.google.com/gsi/' : "frame-src 'none'",
-  "style-src 'self' 'unsafe-inline'" + (google ? ' https://accounts.google.com/gsi/style' : ''),
-  "img-src 'self' data:", "font-src 'self'", "media-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com" + (google ? ' https://accounts.google.com/gsi/style' : ''),
+  "img-src 'self' data:", "font-src 'self' https://fonts.gstatic.com", "media-src 'self' blob:",
 ];
 
 writeFileSync(join(dist, '_headers'), [
