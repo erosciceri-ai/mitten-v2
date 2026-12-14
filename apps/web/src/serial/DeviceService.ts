@@ -469,6 +469,16 @@ export class DeviceService {
     return this.audioRequest<AudioStatusPayload, AudioStatusResult>('audio.status', payload, validateAudioStatusResult);
   }
 
+  async playTrack(audioTrack: number, gestureId?: number): Promise<{ played: boolean; audioTrack: number; gestureId: number }> {
+    const payload: Record<string, unknown> = { audioTrack };
+    if (gestureId !== undefined) payload.gestureId = gestureId;
+    const { promise } = this.requestManager.sendRequest<Record<string, unknown>, { played: boolean; audioTrack: number; gestureId: number }>(
+      'audio.play',
+      payload
+    );
+    return promise;
+  }
+
   /**
    * Uploads a WAV (PCM mono 16 kHz 16-bit, see mp3ToGloveWav) to the glove microSD.
    * The glove verifies size, CRC-32 and WAV header before publishing the track, so a failed

@@ -592,6 +592,190 @@ void test_sync_commit_removes_stale_audio_tracks() {
   TEST_ASSERT_TRUE(fs.fileExists("/audio/0002.wav"));
 }
 
+void test_recognition_dead_flex_and_mpu_wrap() {
+  GestureRecognizer rec;
+  GestureSlot g1{};
+  g1.id = 1;
+  g1.audioTrack = 1;
+  // Working flex1 (1400..1600) + weak flex2 (200..350); dead flex3..5 stuck at rail (0 or 4095)
+  g1.summary.min[0] = 1400; g1.summary.max[0] = 1600; g1.summary.mean[0] = 1500;
+  g1.summary.min[1] = 200;  g1.summary.max[1] = 350;  g1.summary.mean[1] = 275;
+  g1.summary.min[2] = 4095; g1.summary.max[2] = 4095; g1.summary.mean[2] = 4095;
+  g1.summary.min[3] = 0;    g1.summary.max[3] = 0;    g1.summary.mean[3] = 0;
+  g1.summary.min[4] = 0;    g1.summary.max[4] = 0;    g1.summary.mean[4] = 0;
+  g1.summary.min[5] = 175;  g1.summary.max[5] = 179;  g1.summary.mean[5] = 177;
+  g1.summary.min[6] = -10;  g1.summary.max[6] = 10;   g1.summary.mean[6] = 0;
+
+  rec.loadProfile({g1});
+  TEST_ASSERT_TRUE(rec.channelWeight(0) > 0.9);
+  TEST_ASSERT_TRUE(rec.channelWeight(1) > 0.9);
+  TEST_ASSERT_TRUE(rec.channelWeight(2) < 0.5);
+  TEST_ASSERT_TRUE(rec.channelWeight(3) < 0.5);
+  TEST_ASSERT_TRUE(rec.channelWeight(4) < 0.5);
+
+  // Sample wrapping across +/-180 deg (-178 is only 5 deg away from 177) with minor spike on dead flex4
+  SensorSample nearWrap{};
+  nearWrap.values[0] = 1520;
+  nearWrap.values[1] = 290;
+  nearWrap.values[2] = 4095;
+  nearWrap.values[3] = 200; // noise on dead channel
+  nearWrap.values[4] = 0;
+  nearWrap.values[5] = -178.0;
+  nearWrap.values[6] = 2.0;
+  RecognitionResult ok = rec.recognize(nearWrap);
+  TEST_ASSERT_TRUE(ok.matched);
+  TEST_ASSERT_EQUAL_INT32(1, ok.gestureId);
+
+  // Sample where active flex1 is way off (0 instead of 1500) must be rejected even if other channels match
+  SensorSample badActive = nearWrap;
+  badActive.values[0] = 0;
+  TEST_ASSERT_FALSE(rec.recognize(badActive).matched);
+
+  // Per-channel adaptive floor: weak thumb (0..600) vs strong middle/pinky (0..3087)
+  GestureSlot gThumb{};
+  gThumb.id = 10; gThumb.audioTrack = 1;
+  gThumb.summary.min[0] = 750; gThumb.summary.max[0] = 790; gThumb.summary.mean[0] = 770; // pinky rest
+  gThumb.summary.min[2] = 0;   gThumb.summary.max[2] = 0;   gThumb.summary.mean[2] = 0;   // middle rest
+  gThumb.summary.min[4] = 520; gThumb.summary.max[4] = 590; gThumb.summary.mean[4] = 555; // thumb bent
+  gThumb.summary.min[5] = -18; gThumb.summary.max[5] = -14; gThumb.summary.mean[5] = -16;
+  gThumb.summary.min[6] = -16; gThumb.summary.max[6] = -12; gThumb.summary.mean[6] = -14;
+
+  GestureSlot gMiddle{};
+  gMiddle.id = 11; gMiddle.audioTrack = 2;
+  gMiddle.summary.min[0] = 750;  gMiddle.summary.max[0] = 790;  gMiddle.summary.mean[0] = 770;
+  gMiddle.summary.min[2] = 2600; gMiddle.summary.max[2] = 3000; gMiddle.summary.mean[2] = 2800; // middle bent
+  gMiddle.summary.min[4] = 0;    gMiddle.summary.max[4] = 0;    gMiddle.summary.mean[4] = 0;    // thumb rest
+  gMiddle.summary.min[5] = -18;  gMiddle.summary.max[5] = -14;  gMiddle.summary.mean[5] = -16;
+  gMiddle.summary.min[6] = -16;  gMiddle.summary.max[6] = -12;  gMiddle.summary.mean[6] = -14;
+
+  rec.loadProfile({gThumb, gMiddle});
+  TEST_ASSERT_TRUE(rec.channelFloor(4) <= 170.0); // tight floor for 0..600 thumb
+  TEST_ASSERT_TRUE(rec.channelFloor(2) >= 500.0); // wider floor for 0..3000 middle
+
+  // Middle bent slightly less (2350 vs 2800) AND hand rotated wildly on MPU still matches gMiddle (MPU ignored)
+  SensorSample midRelaxed{};
+  midRelaxed.values[0] = 770; midRelaxed.values[2] = 2350; midRelaxed.values[4] = 0;
+  midRelaxed.values[5] = 110.0; midRelaxed.values[6] = -85.0;
+  TEST_ASSERT_TRUE(rec.channelWeight(5) == 0.0);
+  TEST_ASSERT_TRUE(rec.channelWeight(6) == 0.0);
+  RecognitionResult rMid = rec.recognize(midRelaxed);
+  TEST_ASSERT_TRUE(rMid.matched);
+  TEST_ASSERT_EQUAL_INT32(11, rMid.gestureId);
+
+  // All fingers relaxed (thumb=0, middle=0) must NOT falsely trigger gThumb or gMiddle
+  SensorSample allRest{};
+  allRest.values[0] = 770; allRest.values[2] = 0; allRest.values[4] = 0;
+  allRest.values[5] = -16; allRest.values[6] = -14;
+  TEST_ASSERT_FALSE(rec.recognize(allRest).matched);
+
+  // Even a low-range thumb gesture (center=250) must NEVER fire on all-zero rest
+  GestureSlot gLowThumb{};
+  gLowThumb.id = 12; gLowThumb.audioTrack = 3;
+  gLowThumb.summary.min[4] = 220; gLowThumb.summary.max[4] = 280; gLowThumb.summary.mean[4] = 250;
+  rec.loadProfile({gLowThumb});
+  SensorSample zeroRest{};
+  TEST_ASSERT_FALSE(rec.recognize(zeroRest).matched);
+  SensorSample bentLowThumb{};
+  bentLowThumb.values[4] = 290;
+  TEST_ASSERT_TRUE(rec.recognize(bentLowThumb).matched);
+}
+
+void test_dispatcher_debounce_hysteresis_and_cooldown() {
+  FakeSensors sensors;
+  MemProfileStorage storage;
+  MemAudioFS fs;
+  FakeAudioPlayer player;
+  std::vector<std::string> emitted;
+  FirmwareDispatcher disp([&](const std::string& s) { emitted.push_back(s); },
+                          &sensors, &storage, &fs, &player);
+  disp.startup(0);
+  emitted.clear();
+  doHandshake(disp, emitted);
+
+  // Load 1 gesture matching FakeSensors default ({1875, 0, 2180, 0, 0, 0.5, 29.5})
+  std::string sb = "{\"v\":2,\"type\":\"request\",\"id\":\"sb-d\",\"command\":\"sync.begin\","
+                   "\"payload\":{\"syncId\":\"sd1\",\"profileId\":\"pd\",\"profileRevision\":\"rd1\",\"gestureCount\":1}}\n";
+  disp.feedBytes(10, reinterpret_cast<const uint8_t*>(sb.data()), sb.size());
+  std::string sg = "{\"v\":2,\"type\":\"request\",\"id\":\"sg-d\",\"command\":\"sync.gesture\","
+                   "\"payload\":{\"syncId\":\"sd1\",\"index\":0,\"gesture\":" + makeGestureJson(7, 1, 2000) + "}}\n";
+  disp.feedBytes(20, reinterpret_cast<const uint8_t*>(sg.data()), sg.size());
+  std::string sc = "{\"v\":2,\"type\":\"request\",\"id\":\"sc-d\",\"command\":\"sync.commit\",\"payload\":{\"syncId\":\"sd1\"}}\n";
+  disp.feedBytes(30, reinterpret_cast<const uint8_t*>(sc.data()), sc.size());
+  emitted.clear();
+
+  // Default on mitten-fake is manual mode: auto-recognition does not fire until enabled,
+  // while explicit audio.play triggers playback and emits recognition.detected immediately.
+  TEST_ASSERT_FALSE(disp.autoRecognitionEnabled());
+  std::string ap = "{\"v\":2,\"type\":\"request\",\"id\":\"ap-1\",\"command\":\"audio.play\","
+                   "\"payload\":{\"audioTrack\":1,\"gestureId\":7}}\n";
+  disp.feedBytes(50, reinterpret_cast<const uint8_t*>(ap.data()), ap.size());
+  TEST_ASSERT_EQUAL_INT(1, player.lastTrack);
+  TEST_ASSERT_TRUE(emitted.size() >= 2); // response + recognition.detected event
+  emitted.clear();
+  player.lastTrack = 0;
+
+  disp.setAutoRecognitionEnabled(true);
+
+  // Configure matching sample vs non-matching sample
+  SensorSample matchSample{};
+  matchSample.values[0] = 2000; matchSample.values[2] = 2000; matchSample.values[6] = 30.0;
+  SensorSample missSample{};
+  missSample.values[0] = 0; missSample.values[2] = 0; missSample.values[6] = -90.0;
+
+  // 2 matching ticks followed by 1 miss (transient glitch) must NOT trigger
+  sensors.nextSample = matchSample;
+  disp.update(1000);
+  disp.update(1100);
+  TEST_ASSERT_EQUAL_INT(0, player.lastTrack);
+  TEST_ASSERT_EQUAL_UINT32(0, emitted.size());
+  sensors.nextSample = missSample;
+  disp.update(1200);
+
+  // 3 consecutive steady matching ticks MUST trigger exactly once
+  sensors.nextSample = matchSample;
+  disp.update(1300);
+  disp.update(1400);
+  TEST_ASSERT_EQUAL_INT(0, player.lastTrack);
+  disp.update(1500);
+  TEST_ASSERT_EQUAL_INT(1, player.lastTrack);
+  TEST_ASSERT_EQUAL_UINT32(1, emitted.size());
+  emitted.clear();
+  player.lastTrack = 0;
+
+  // 1-2 brief misses (hysteresis) then match again must NOT double-trigger
+  sensors.nextSample = missSample;
+  disp.update(1600);
+  disp.update(1700);
+  sensors.nextSample = matchSample;
+  disp.update(1800);
+  disp.update(1900);
+  disp.update(2000);
+  TEST_ASSERT_EQUAL_INT(0, player.lastTrack);
+
+  // 3 consecutive misses release the pose; then 3 steady matches trigger again
+  sensors.nextSample = missSample;
+  disp.update(2100);
+  disp.update(2200);
+  disp.update(2300);
+
+  // Simulate audio finishing -> 600ms cooldown blocks early ticks
+  player.playing = true;
+  disp.update(2400);
+  player.playing = false;
+  disp.update(2500); // sets cooldown until 3100
+  sensors.nextSample = matchSample;
+  disp.update(2700);
+  disp.update(2800);
+  disp.update(2900);
+  TEST_ASSERT_EQUAL_INT(0, player.lastTrack);
+
+  // After cooldown (3100ms), 3 steady ticks fire again
+  disp.update(3200);
+  disp.update(3300);
+  disp.update(3400);
+  TEST_ASSERT_EQUAL_INT(1, player.lastTrack);
+}
+
 int runUnityTests() {
   UNITY_BEGIN();
   RUN_TEST(test_ndjson_framing_and_errors);
@@ -601,6 +785,8 @@ int runUnityTests() {
   RUN_TEST(test_sync_50_gestures_commit_and_timeout);
   RUN_TEST(test_audio_upload_3072_chunks_and_status);
   RUN_TEST(test_sync_commit_removes_stale_audio_tracks);
+  RUN_TEST(test_recognition_dead_flex_and_mpu_wrap);
+  RUN_TEST(test_dispatcher_debounce_hysteresis_and_cooldown);
   return UNITY_END();
 }
 

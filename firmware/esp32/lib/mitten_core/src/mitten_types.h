@@ -42,6 +42,7 @@ struct GestureSummary {
 struct GestureSlot {
   int32_t id = 0;
   int audioTrack = 0;
+  std::string name;
   GestureSummary summary;
 };
 

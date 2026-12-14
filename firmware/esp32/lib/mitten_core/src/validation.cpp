@@ -229,6 +229,7 @@ bool validateGesture(const JsonObjectConst& gesture, std::vector<std::string>& e
   if (errors.size() == before && outSlot) {
     outSlot->id = gesture["id"].as<int32_t>();
     outSlot->audioTrack = gesture["audioTrack"].as<int>();
+    outSlot->name = gesture["name"].is<const char*>() ? gesture["name"].as<const char*>() : "";
     outSlot->summary = summary;
   }
   return errors.size() == before;

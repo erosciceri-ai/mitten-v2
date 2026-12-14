@@ -151,6 +151,24 @@ std::string FirmwareDispatcher::dispatchValidRequest(uint32_t nowMs, const JsonO
     return handleStatus(reqId);
   }
 
+  if (std::strcmp(cmd, "audio.play") == 0) {
+    if (state_.current() == FirmwareState::ERROR_STATE) {
+      return buildErrorResponse(reqId, ERR_INVALID_STATE, "Device requires restart");
+    }
+    JsonObjectConst payload = payloadVar.as<JsonObjectConst>();
+    int track = payload["audioTrack"].as<int>();
+    int32_t gid = payload["gestureId"].is<int32_t>() ? payload["gestureId"].as<int32_t>() : 0;
+    if (track < 1 || track > 50) {
+      return buildErrorResponse(reqId, ERR_INVALID_PAYLOAD, "audioTrack must be between 1 and 50");
+    }
+    bool played = triggerManualPlay(track, gid);
+    JsonDocument res;
+    res["played"] = played;
+    res["audioTrack"] = track;
+    res["gestureId"] = gid;
+    return buildSuccessResponse(reqId, res);
+  }
+
   bool isAudio = (std::strcmp(cmd, "audio.begin") == 0 || std::strcmp(cmd, "audio.chunk") == 0 ||
                   std::strcmp(cmd, "audio.commit") == 0 || std::strcmp(cmd, "audio.abort") == 0 ||
                   std::strcmp(cmd, "audio.status") == 0);
@@ -204,6 +222,9 @@ std::string FirmwareDispatcher::dispatchValidRequest(uint32_t nowMs, const JsonO
         }
         recognizer_.loadProfile(nextGestures);
         hasLastRecognized_ = false;
+        candidateGestureId_ = 0;
+        candidateStreak_ = 0;
+        missStreak_ = 0;
         return buildSuccessResponse(reqId, r.result);
       }
       return buildErrorResponse(reqId, r.errorCode.c_str(), r.errorMessage.c_str());
@@ -534,6 +555,32 @@ void FirmwareDispatcher::updateCapture(uint32_t nowMs) {
   state_.transition(FirmwareState::IDLE, failed ? "capture.failed" : "capture.completed");
 }
 
+bool FirmwareDispatcher::triggerManualPlay(int audioTrack, int32_t gestureId) {
+  if (audioTrack < 1 || audioTrack > 50) return false;
+  int32_t resolvedId = gestureId;
+  if (resolvedId <= 0) {
+    for (const auto& g : recognizer_.gestures()) {
+      if (g.audioTrack == audioTrack) {
+        resolvedId = g.id;
+        break;
+      }
+    }
+  }
+  bool ok = false;
+  if (audioPlayer_) {
+    ok = audioPlayer_->requestTrack(audioTrack);
+  }
+  if (handshakeCompatible_ && resolvedId > 0) {
+    RecognitionResult synthetic{};
+    synthetic.matched = true;
+    synthetic.gestureId = resolvedId;
+    synthetic.audioTrack = audioTrack;
+    synthetic.confidence = 1.0;
+    emit(recognizer_.toEvent(synthetic));
+  }
+  return ok;
+}
+
 void FirmwareDispatcher::update(uint32_t nowMs) {
   if (hasPendingFrame_ && parser_.hasPending() && (nowMs - pendingSinceMs_ >= FRAME_INCOMPLETE_TIMEOUT_MS)) {
     FrameParseError ferr;
@@ -555,8 +602,23 @@ void FirmwareDispatcher::update(uint32_t nowMs) {
     return;
   }
 
-  if (state_.current() == FirmwareState::IDLE && sensors_ != nullptr) {
-    if (audioPlayer_ && audioPlayer_->isPlaying()) return;
+  if (autoRecognitionEnabled_ && state_.current() == FirmwareState::IDLE && sensors_ != nullptr) {
+    bool isPlaying = (audioPlayer_ && audioPlayer_->isPlaying());
+    if (isPlaying) {
+      wasPlayingAudio_ = true;
+      candidateStreak_ = 0;
+      return;
+    }
+    if (wasPlayingAudio_) {
+      wasPlayingAudio_ = false;
+      recognitionCooldownUntilMs_ = nowMs + 600;
+    }
+    if (recognitionCooldownUntilMs_ != 0 &&
+        static_cast<int32_t>(nowMs - recognitionCooldownUntilMs_) < 0) {
+      return;
+    }
+    recognitionCooldownUntilMs_ = 0;
+
     if (!hasLastRecognitionTick_ || (nowMs - lastRecognitionMs_ >= 100)) {
       lastRecognitionMs_ = nowMs;
       hasLastRecognitionTick_ = true;
@@ -568,18 +630,38 @@ void FirmwareDispatcher::update(uint32_t nowMs) {
       }
       RecognitionResult res = recognizer_.recognize(sample);
       if (res.matched) {
-        if (!hasLastRecognized_ || res.gestureId != lastRecognizedId_) {
-          if (audioPlayer_ && res.audioTrack > 0) {
-            audioPlayer_->requestTrack(res.audioTrack);
-          }
-          if (handshakeCompatible_) {
-            emit(recognizer_.toEvent(res));
+        missStreak_ = 0;
+        if (res.gestureId == candidateGestureId_) {
+          if (candidateStreak_ < 255) candidateStreak_++;
+        } else {
+          candidateGestureId_ = res.gestureId;
+          candidateStreak_ = 1;
+        }
+
+        // Require 3 consecutive matching ticks (~300ms steady pose) to reject transient glitches
+        if (candidateStreak_ >= 3) {
+          if (!hasLastRecognized_ || res.gestureId != lastRecognizedId_) {
+            if (audioPlayer_ && res.audioTrack > 0) {
+              audioPlayer_->requestTrack(res.audioTrack);
+            }
+            if (handshakeCompatible_) {
+              emit(recognizer_.toEvent(res));
+            }
+            lastRecognizedId_ = res.gestureId;
+            hasLastRecognized_ = true;
           }
         }
-        lastRecognizedId_ = res.gestureId;
-        hasLastRecognized_ = true;
       } else {
-        hasLastRecognized_ = false;
+        candidateGestureId_ = 0;
+        candidateStreak_ = 0;
+        if (hasLastRecognized_) {
+          if (missStreak_ < 255) missStreak_++;
+          // Require 3 consecutive non-matching ticks (~300ms) before re-arming
+          if (missStreak_ >= 3) {
+            hasLastRecognized_ = false;
+            missStreak_ = 0;
+          }
+        }
       }
     }
   }

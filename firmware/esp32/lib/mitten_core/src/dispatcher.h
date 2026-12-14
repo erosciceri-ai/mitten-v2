@@ -36,7 +36,11 @@ class FirmwareDispatcher {
   bool handshakeCompatible() const { return handshakeCompatible_; }
   size_t activeRequestCount() const { return activeRequestIds_.size(); }
   size_t loadedGestureCount() const { return recognizer_.count(); }
+  const GestureRecognizer& recognizer() const { return recognizer_; }
   bool isAudioUploading() const { return audioActive_; }
+  bool autoRecognitionEnabled() const { return autoRecognitionEnabled_; }
+  void setAutoRecognitionEnabled(bool enabled) { autoRecognitionEnabled_ = enabled; }
+  bool triggerManualPlay(int audioTrack, int32_t gestureId = 0);
 
   void enterError(const char* code, const std::string& message);
 
@@ -85,6 +89,12 @@ class FirmwareDispatcher {
   bool hasLastRecognitionTick_ = false;
   int32_t lastRecognizedId_ = 0;
   bool hasLastRecognized_ = false;
+  bool autoRecognitionEnabled_ = false; // Manual remote mode on mitten-fake branch
+  int32_t candidateGestureId_ = 0;
+  uint8_t candidateStreak_ = 0;
+  uint8_t missStreak_ = 0;
+  bool wasPlayingAudio_ = false;
+  uint32_t recognitionCooldownUntilMs_ = 0;
 };
 
 } // namespace mitten

@@ -15,6 +15,7 @@ const CreateGesturePage = lazy(() => import('./pages/CreateGesturePage').then((m
 const GestureDetailPage = lazy(() => import('./pages/GestureDetailPage').then((module) => ({ default: module.GestureDetailPage })));
 const SyncPage = lazy(() => import('./pages/SyncPage').then((module) => ({ default: module.SyncPage })));
 const AccountPage = lazy(() => import('./pages/AccountPage').then((module) => ({ default: module.AccountPage })));
+const RemoteControlPage = lazy(() => import('./pages/RemoteControlPage').then((module) => ({ default: module.RemoteControlPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage })));
 
 function getRouteTitle(pathname: string): string {
@@ -27,6 +28,7 @@ function getRouteTitle(pathname: string): string {
   if (pathname === '/gestures/new') return 'Enseñar un gesto — MITTEN V2.1';
   if (pathname.startsWith('/gestures/')) return 'Detalle de gesto — MITTEN V2.1';
   if (pathname === '/sync') return 'Sincronizar con MITTEN — MITTEN V2.1';
+  if (pathname === '/control') return 'Control remoto — MITTEN V2.1';
   if (pathname === '/account') return 'Tu cuenta — MITTEN V2.1';
   return 'Página no encontrada — MITTEN V2.1';
 }
@@ -127,6 +129,7 @@ export function App() {
           <Route path="/gestures/new" element={protectedPage(<CreateGesturePage />)} />
           <Route path="/gestures/:id" element={protectedPage(<GestureDetailPage />)} />
           <Route path="/sync" element={protectedPage(<SyncPage />)} />
+          <Route path="/control" element={protectedPage(<RemoteControlPage />)} />
           <Route path="/account" element={protectedPage(<AccountPage />)} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

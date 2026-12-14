@@ -47,6 +47,7 @@ bool LittleFsStorage::parseGestureLineSummaryOnly(const std::string& rawLine, mi
   if (!g["id"].is<int32_t>() || !g["audioTrack"].is<int>()) return false;
   slotOut.id = g["id"].as<int32_t>();
   slotOut.audioTrack = g["audioTrack"].as<int>();
+  slotOut.name = g["name"].is<const char*>() ? g["name"].as<const char*>() : "";
 
   JsonObjectConst summary = g["data"]["summary"].as<JsonObjectConst>();
   if (summary.isNull()) return false;

@@ -68,6 +68,7 @@ interface DeviceContextValue {
   simulateRecognition: (gestureId?: number) => Promise<boolean>;
   uploadAudio: (audioTrack: number, wav: Uint8Array, options?: AudioUploadOptions) => Promise<AudioCommitResult>;
   getAudioStatus: (audioTrack?: number) => Promise<AudioStatusResult>;
+  playTrack: (audioTrack: number, gestureId?: number) => Promise<{ played: boolean; audioTrack: number; gestureId: number }>;
 
   // State resetters
   clearCaptureState: () => void;
@@ -403,6 +404,12 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     return service.getAudioStatus(audioTrack);
   }, []);
 
+  const playTrack = useCallback((audioTrack: number, gestureId?: number) => {
+    const service = deviceServiceRef.current;
+    if (!service) return Promise.reject(new Error('Device service not initialized'));
+    return service.playTrack(audioTrack, gestureId);
+  }, []);
+
   const clearCaptureState = useCallback(() => {
     setCaptureError(null);
     setCapturedGestureData(null);
@@ -431,6 +438,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     isRelayMode: deviceMode === 'relay',
     uploadAudio,
     getAudioStatus,
+    playTrack,
     connectionStatus,
     deviceInfo,
     connectionError,

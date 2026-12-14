@@ -9,6 +9,7 @@
 #include "littlefs_storage.h"
 #include "wifi_portal.h"
 #include "relay_client.h"
+#include "remote_server.h"
 
 namespace {
 
@@ -20,6 +21,7 @@ mitten_esp32::AudioPlayerEsp32 gAudioPlayer(&gSdFs);
 #ifndef MITTEN_TRANSPORT_SERIAL
 mitten_esp32::WifiPortal* gWifi = nullptr;
 mitten_esp32::RelayClient* gRelay = nullptr;
+mitten_esp32::RemoteServer* gRemote = nullptr;
 #endif
 
 mitten::FirmwareDispatcher* gDispatcher = nullptr;
@@ -86,6 +88,7 @@ void setup() {
     if (gRelay) gRelay->setPairCode(code);
   });
   gRelay = new mitten_esp32::RelayClient(&gStorage, gWifi, MITTEN_RELAY_URL);
+  gRemote = new mitten_esp32::RemoteServer(gWifi, gDispatcher);
   gWifi->begin();
   gRelay->begin();
 
@@ -111,6 +114,7 @@ void loop() {
   }
 #else
   if (gWifi) gWifi->update(nowMs);
+  if (gRemote) gRemote->update();
   if (gRelay) {
     gRelay->update(nowMs);
     std::string msg;
@@ -148,6 +152,32 @@ void loop() {
                     (int)gAudioPlayer.isPlaying(),
                     (int)s.values[0], (int)s.values[1], (int)s.values[2],
                     (int)s.values[3], (int)s.values[4], s.values[5], s.values[6]);
+    } else if (c == 'G') {
+      const auto& rec = gDispatcher->recognizer();
+      Serial.printf("[GDIAG] count=%u w=[%.2f,%.2f,%.2f,%.2f,%.2f|%.2f,%.2f] fl=[%.0f,%.0f,%.0f,%.0f,%.0f]\n",
+                    (unsigned)rec.count(),
+                    rec.channelWeight(0), rec.channelWeight(1), rec.channelWeight(2),
+                    rec.channelWeight(3), rec.channelWeight(4), rec.channelWeight(5), rec.channelWeight(6),
+                    rec.channelFloor(0), rec.channelFloor(1), rec.channelFloor(2),
+                    rec.channelFloor(3), rec.channelFloor(4));
+      for (const auto& g : rec.gestures()) {
+        Serial.printf("[GSLOT] id=%ld track=%d f1=%d..%d f2=%d..%d f3=%d..%d f4=%d..%d f5=%d..%d\n",
+                      (long)g.id, g.audioTrack,
+                      (int)g.summary.min[0], (int)g.summary.max[0],
+                      (int)g.summary.min[1], (int)g.summary.max[1],
+                      (int)g.summary.min[2], (int)g.summary.max[2],
+                      (int)g.summary.min[3], (int)g.summary.max[3],
+                      (int)g.summary.min[4], (int)g.summary.max[4]);
+      }
+      mitten::SensorSample s{};
+      std::string serr;
+      if (gSensors.captureSample(s, serr)) {
+        auto r = rec.recognize(s);
+        Serial.printf("[GMATCH] flex=[%d,%d,%d,%d,%d] matched=%d id=%ld track=%d conf=%.2f\n",
+                      (int)s.values[0], (int)s.values[1], (int)s.values[2],
+                      (int)s.values[3], (int)s.values[4],
+                      (int)r.matched, (long)r.gestureId, r.audioTrack, r.confidence);
+      }
     }
   }
   if (gFlexStreamUntilMs != 0) {
